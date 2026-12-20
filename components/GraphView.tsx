@@ -3889,11 +3889,14 @@ export default function GraphView({
                         </button>
                       </div>
                       <div className="chat-hist__list" role="listbox" aria-label="Conversations">
-                        {histRows.map((c) => (
+                        {histRows.map((c, i) => (
                           <button
                             key={c.id}
                             type="button"
                             className={"chat-hist__row" + (c.id === currentId ? " is-on" : "")}
+                            /* its place in the settle, capped: past the
+                               seventh row they all arrive together */
+                            style={{ ["--i" as string]: Math.min(i, 7) }}
                             role="option"
                             aria-selected={c.id === currentId}
                             onClick={() => openConvo(c.id)}

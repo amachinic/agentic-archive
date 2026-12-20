@@ -1,6 +1,8 @@
 @import "../design-system/foundations/color.css";
 @import "../design-system/foundations/spacing.css";
 @import "../design-system/foundations/type-scale.css";
+@import "../design-system/components/ctas.css";
+@import "../design-system/components/toggles.css";
 
 /* ============================================================
    ATLAS — global stylesheet.
@@ -34,6 +36,12 @@
   --radius-lg: var(--radius);
   --radius-xl: 12px;
   --radius-2xl: 16px;
+
+  /* The focus ring's weight, for every control that draws one. Was 2px,
+     which read heavy against the 1px borders everywhere else: a white frame
+     round the control rather than a mark on it. 1.5px lands on two device
+     pixels at the common 1.5x scale (three before), one at 1x. */
+  --focus-w: 1.5px;
 
   --motion-duration: 200ms;
   /* ease-out: leaves at once, decelerates into place. Interactions should
@@ -148,6 +156,9 @@ html[data-atlas-boot="leaving"] .app {
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: inherit; text-decoration: none; }
 ::selection { background: var(--accent-wash); }
+/* Focus: no ring unless a component draws one. The default, and which
+   components do draw one (the menu items), live in
+   design-system/components/ctas.css. */
 
 /* Scrollbars: the Luvsich 3.0 hairline — a whisper of a thumb on a
    transparent track, present only where you look for it. */
@@ -216,7 +227,11 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   overflow: hidden;
 }
 
-/* the grab edge: drag to stretch, click to collapse */
+/* the grab edge: drag to stretch, click to collapse. It draws nothing of
+   its own. The sidebar's 1px border is the edge and the col-resize cursor
+   says it moves. It used to light a 2px line in the accent on hover, and in
+   dark the accent is white: a full-height white bar that stayed lit under
+   the pointer after a click, welded to the white tile of the active view. */
 .sidebar__handle {
   position: absolute;
   top: 0; right: 0; bottom: 0;
@@ -225,14 +240,6 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   z-index: 20;
   touch-action: none;
 }
-.sidebar__handle::after {
-  content: "";
-  position: absolute; top: 0; bottom: 0; right: 0;
-  width: 2px;
-  background: transparent;
-  transition: background-color var(--motion-duration) var(--motion-ease);
-}
-.sidebar__handle:hover::after { background: var(--accent); }
 
 /* ---- Collapsed: a 56px icon rail ---- */
 .sidebar.is-collapsed .sidebar__brand {
@@ -393,7 +400,7 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
 [data-theme="dark"] .nav-item.is-active:hover { background: var(--accent); color: var(--on-accent); }
 .nav-item.is-active .nav-item__icon,
 .nav-item.is-active .nav-item__count { color: var(--on-accent); }
-.nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.nav-item:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: -2px; }
 .nav-item.is-active:focus-visible { outline-color: var(--on-accent); }
 .nav-item__icon { flex: none; width: 15px; height: 15px; color: var(--text-muted); }
 .nav-item__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -459,7 +466,8 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   transition: border-color var(--motion-duration) var(--motion-ease), background-color var(--motion-duration) var(--motion-ease), color var(--motion-duration) var(--motion-ease);
 }
 .dropzone svg { color: var(--text-muted); }
-.dropzone:hover, .dropzone.is-over { border-color: var(--accent); color: var(--text-primary); }
+.dropzone:hover { color: var(--text-primary); } /* + the CTA tint */
+.dropzone.is-over { border-color: var(--accent); color: var(--text-primary); } /* a file held over it: a state, not a hover */
 .dropzone.is-over { background: var(--accent-wash); }
 
 .upload-list { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
@@ -492,10 +500,8 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   border-radius: 999px;
   background: var(--bg); /* recessed well, so the thumb reads raised */
   cursor: pointer;
-  transition: border-color var(--motion-duration) var(--motion-ease);
 }
-.theme-switch:hover { border-color: var(--text-primary); }
-.theme-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* no hover border and no focus ring: a toggle, see design-system/components/toggles.css */
 .theme-switch__thumb {
   position: absolute;
   top: 3px; left: 3px;
@@ -574,8 +580,6 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
 .term.is-soft { border-style: dashed; }
 .term.is-active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .term.is-active .term__n { color: color-mix(in srgb, var(--on-accent) 72%, transparent); }
-.term:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.term.is-active:focus-visible { outline-color: var(--on-accent); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 4px; }
 .chips .term { cursor: default; }
 
@@ -674,15 +678,7 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
    the control is offering a destructive action, not reporting one. */
 .tree-actions .tree-caret.is-danger:hover,
 .tree-actions .tree-caret.is-danger:focus-visible { color: #dc2626; }
-/* A hairline, not the app's usual 2px ring: these chips are 22px across, so
-   a 2px outline on one is a third of its width. */
-.tree-actions .tree-caret:focus-visible {
-  outline: 1px solid color-mix(in oklab, var(--accent) 60%, transparent);
-  outline-offset: 0;
-}
-.tree-actions .tree-caret.is-danger:focus-visible {
-  outline-color: color-mix(in oklab, #dc2626 65%, transparent);
-}
+/* no focus ring: a CTA, see design-system/components/ctas.css */
 .tree-row .nav-item { padding-left: calc(var(--space-1) + var(--depth, 0) * 14px); }
 .tree-caret {
   flex: none; width: 14px; height: 14px; display: grid; place-items: center;
@@ -737,7 +733,6 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
 }
 .gh-link svg { display: block; }
 .gh-link:hover { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 7%, var(--surface)); }
-.gh-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .viewswitch { display: flex; gap: 2px; padding: 2px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .viewswitch a,
@@ -761,10 +756,7 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
 .viewswitch button:hover { color: var(--text-primary); }
 .viewswitch a.is-active,
 .viewswitch button.is-active { background: var(--accent); color: var(--on-accent); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
-.viewswitch a:focus-visible,
-.viewswitch button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.viewswitch a.is-active:focus-visible,
-.viewswitch button.is-active:focus-visible { outline-color: var(--on-accent); }
+/* no focus ring: a toggle, see design-system/components/toggles.css */
 
 .field {
   display: flex; align-items: center; gap: 9px;
@@ -808,10 +800,9 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
 .btn svg, .btn .spin { flex: none; }
 /* Focus rings match the button's intent: neutral by default, accent on primary
    actions, red on destructive ones. A remove action never wears the accent. */
-.btn:focus-visible { outline: 2px solid var(--border-strong); outline-offset: 2px; }
-.btn.is-primary:focus-visible { outline-color: var(--accent); }
-.btn.is-danger:focus-visible { outline-color: #dc2626; }
-.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--text-primary); }
+/* no focus ring, and hover tints rather than lighting the border:
+   a CTA, see design-system/components/ctas.css */
+.btn:hover:not(:disabled) { color: var(--text-primary); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn.is-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.is-primary:hover:not(:disabled) {
@@ -850,8 +841,7 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   transition-duration: var(--motion-duration);
   transition-timing-function: var(--motion-ease);
 }
-.pill:hover { color: var(--text-primary); border-color: var(--border-strong); }
-.pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pill:hover { color: var(--text-primary); } /* + the CTA tint, design-system/components/ctas.css */
 .pill.is-active,
 .pill[aria-pressed="true"] { color: var(--on-accent); border-color: var(--accent); background: var(--accent); }
 /* data chip variant: informational, not a control */
@@ -888,7 +878,7 @@ input[type="range"]::-webkit-slider-thumb {
 }
 input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.2); }
 input[type="range"]:focus-visible { outline: none; }
-input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="range"]:focus-visible::-webkit-slider-thumb { outline: var(--focus-w) solid var(--accent); outline-offset: 2px; }
 input[type="range"]::-moz-range-track { height: 2px; border-radius: 99px; background: var(--border-strong); }
 input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; border: 0; background: var(--accent); }
 
@@ -928,13 +918,21 @@ input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border-radius
 .select__opt.is-hi { background: var(--surface-raised); color: var(--text-primary); }
 [data-theme="dark"] .select__opt.is-hi { background: rgba(255, 255, 255, 0.06); }
 .select__opt.is-active { color: var(--text-primary); }
-.select__opt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.select__opt:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .select__menu { animation: none; } }
 
 /* ---- Work area ---- */
 .work { flex: 1; min-height: 0; display: flex; }
 .pane { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; }
 .pane--flush { overflow: hidden; }
+/* The pane takes focus (tabIndex -1) so the keys scroll it, and a click on
+   any empty part of it lands focus there: the space beside Settings, the
+   field when a menu closes. The next key press, Escape included, then turns
+   on the browser's own focus ring. In dark that ring is white, and the
+   workspace clips all of it but the top edge: a white rule under the top bar.
+   The pane is never tabbed to, so a ring round the whole workspace says
+   nothing; the controls inside keep their own. */
+.pane:focus { outline: none; }
 
 /* ============================================================
    Motion vocabulary. Three moves, all on the system easing:

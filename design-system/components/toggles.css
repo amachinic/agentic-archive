@@ -1,0 +1,37 @@
+/* ============================================================
+   TOGGLES — Orchard design system
+   The controls that flip a state where they stand:
+
+     .theme-switch          light / dark, in the top bar
+     .viewswitch a|button   the segmented switch: Prompt / Search
+     .graph-switch          on / off inside the field's Settings menu
+     .agentcard__switch     an agent's on / off, on the Agents page
+     .conncard__switch      a source's on / off, on Connections
+
+   A toggle draws NO OUTLINE and NO BORDER CHANGE, on hover or on focus.
+   Its state is its signal: the thumb that travels, the segment that fills.
+   A frame drawn round it on top of that only competes with the state it
+   is reporting, and a click followed by any key (Shift, the screenshot
+   shortcut) was enough to bring the browser's ring back. So a toggle at
+   rest, hovered and focused looks the same, apart from its label: the
+   segmented switch still lifts an unchosen label to full white on hover.
+
+   The rule lives here once for the family. Component sheets style the
+   look (track, thumb, segment) and never re-add a ring or a hover border;
+   a new toggle joins by being added to the list below.
+
+   Toggles are CTAs, and ctas.css takes the ring off every CTA; this sheet
+   says it again for the family because a toggle also loses its hover
+   border, and so that a toggle stays ringless even if a sheet above it
+   draws a ring for buttons in general.
+   ============================================================ */
+:is(
+  .theme-switch,
+  .viewswitch a,
+  .viewswitch button,
+  .graph-switch,
+  .agentcard__switch,
+  .conncard__switch
+):is(:focus, :focus-visible) {
+  outline: none;
+}

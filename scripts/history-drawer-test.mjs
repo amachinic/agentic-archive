@@ -1,7 +1,7 @@
 /*
   What the panel's memory PROMISES, checked by driving the real panel.
 
-  One open chat, the rest in a sheet that rises over the chat area. The
+  One open chat, the rest in a list that fades up in place of the thread. The
   promises are the ones a person would notice breaking: the open chat is
   the one with the dot; New keeps the last one; picking a row brings that
   chat back with its title; a reload forgets nothing; remove removes; the X
@@ -46,6 +46,31 @@ ok("the offers have air above the field", await page.evaluate(() => { const s = 
 ok("Copy log is gone", (await page.locator(".chathead button:has-text('Copy log')").count()) === 0);
 ok("the History pill sits left of the collapse chevron, with no chevron of its own",
    await page.evaluate(() => { const acts = document.querySelector(".chathead .filtersheet__actions"); const kids = Array.from(acts.children); const i = kids.findIndex((k) => k.classList.contains("histpill")); return i >= 0 && kids[i + 1]?.classList.contains("chathead__toggle") && !kids[i].querySelector(".chathead__chevron"); }));
+ok("the menu bar's edge lights no line under the pointer",
+   await (async () => { const h = await page.locator(".sidebar__handle").boundingBox(); await page.mouse.move(h.x + h.width / 2, 300); await page.waitForTimeout(300); const r = await page.evaluate(() => { const a = getComputedStyle(document.querySelector(".sidebar__handle"), "::after"); return a.content === "none" || a.backgroundColor === "rgba(0, 0, 0, 0)"; }); await page.mouse.move(700, 400); return r; })());
+ok("a click beside Settings, then a key, draws no ring round the workspace",
+   await (async () => { await page.mouse.click(800, 81); await page.keyboard.press("Escape"); await page.waitForTimeout(200); return page.evaluate(() => { const a = document.activeElement; return a.matches("main.pane") && a.matches(":focus-visible") && getComputedStyle(a).outlineStyle === "none"; }); })());
+ok("the toggles draw no ring and no hover border (design-system/components/toggles.css)",
+   await (async () => {
+     const ts = page.locator(".topbar .theme-switch");
+     const rest = await ts.evaluate((e) => getComputedStyle(e).borderTopColor);
+     await ts.hover(); await page.waitForTimeout(300);
+     const hover = await ts.evaluate((e) => getComputedStyle(e).borderTopColor);
+     await page.click(".graph-rail .viewswitch button.is-active"); await page.keyboard.press("Shift"); await page.waitForTimeout(150);
+     const seg = await page.evaluate(() => { const a = document.activeElement; return a.closest(".viewswitch") && a.matches(":focus-visible") && getComputedStyle(a).outlineStyle === "none"; });
+     await page.mouse.move(700, 400);
+     return rest === hover && seg;
+   })());
+ok("a CTA draws no ring, a menu item still does (design-system/components/ctas.css)",
+   await (async () => {
+     await page.click(".chatdock .graph-ci__icon"); await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+     await page.locator(".chatdock .graph-ci__icon").focus(); await page.keyboard.press("Shift");
+     const cta = await page.evaluate(() => { const a = document.activeElement; return a.matches(".graph-ci__icon:focus-visible") && getComputedStyle(a).outlineStyle === "none"; });
+     await page.locator("button.graph-rail__cat:visible").first().focus(); await page.keyboard.press("Shift");
+     const menu = await page.evaluate(() => { const a = document.activeElement; return a.matches(".graph-rail__cat:focus-visible") && getComputedStyle(a).outlineStyle === "solid"; });
+     await page.mouse.click(1100, 600);
+     return cta && menu;
+   })());
 ok("a fresh panel has nothing kept", (await (async () => { await page.click(".histpill"); await page.waitForTimeout(500); return rows().count(); })()) === 0, "");
 ok("the drawer is out", await drawerOpen());
 await page.keyboard.press("Escape"); await page.waitForTimeout(500);
@@ -70,7 +95,7 @@ ok("the drawer spans the whole chat area", await page.evaluate(() => { const d =
 ok("New conversation is the grey pill on the bar, with the X at the far right",
    await page.evaluate(() => { const bar = document.querySelector(".chat-hist__bar"); if (!bar) return false; const n = bar.querySelector(".chat-hist__new"), x = bar.querySelector(".chat-hist__close"); if (!n || !x) return false; const nb = n.getBoundingClientRect(), xb = x.getBoundingClientRect(), bb = bar.getBoundingClientRect(); return n.classList.contains("closebtn") && getComputedStyle(n).backgroundColor !== "rgba(0, 0, 0, 0)" && xb.left > nb.right && bb.right - xb.right < 30; }));
 ok("the X closes it", await (async () => { await page.click(".chat-hist__close"); await page.waitForTimeout(700); return !(await drawerOpen()); })());
-ok("closed, the drawer waits below the chat area, not beside it", await page.evaluate(() => { const m = new DOMMatrixReadOnly(getComputedStyle(document.querySelector(".chat-hist")).transform); return m.f > 100 && Math.abs(m.e) < 1; }));
+ok("closed, the list has faded where it stands: hidden, and not moved off anywhere", await page.evaluate(() => { const cs = getComputedStyle(document.querySelector(".chat-hist")); const m = new DOMMatrixReadOnly(cs.transform === "none" ? undefined : cs.transform); return cs.opacity === "0" && cs.visibility === "hidden" && Math.abs(m.e) < 1 && Math.abs(m.f) < 1; }));
 await page.click(".chathead button:has-text('New')"); await page.waitForTimeout(1600);
 ok("New empties the panel", (await title()) === "Agent" && (await page.locator(".agent-home").count()) === 1, await title());
 await page.click(".histpill"); await page.waitForTimeout(500);
@@ -82,6 +107,8 @@ await say("/ledger");
 ok("/ledger is the renamed timeline command", (await page.locator(".agent-tl").count()) === 1 && /Ledger · this session/.test(await page.locator(".agent-tl").textContent()));
 await page.click(".histpill"); await page.waitForTimeout(500);
 ok("two chats listed, newest first, the dot on the open one", (await rows().count()) === 2 && (await rows().first().locator(".chat-hist__dot").count()) === 1, (await rows().allTextContents()).join(" | "));
+ok("the list arrives in place, not on a slide, and its rows settle in turn",
+   await page.evaluate(() => { const d = getComputedStyle(document.querySelector(".chat-hist")); const r = Array.from(document.querySelectorAll(".chat-hist__row")).map((x) => getComputedStyle(x)); return d.transform === "none" && d.opacity === "1" && r.every((s) => s.animationName === "hist-row-in") && parseFloat(r[1].animationDelay) > parseFloat(r[0].animationDelay); }));
 const firstTopic = (await rows().nth(1).locator(".chat-hist__t").textContent()).trim();
 await rows().nth(1).click(); await page.waitForTimeout(900);
 ok("picking a row closes the drawer and brings that chat back, title and all", !(await drawerOpen()) && (await title()).toLowerCase() === firstTopic.toLowerCase() && (await page.locator(".agent-ctas").count()) >= 1, "title now “" + (await title()) + "”");
