@@ -123,7 +123,6 @@
   cursor: pointer;
   transition: border-color var(--motion-duration) var(--motion-ease), background-color var(--motion-duration) var(--motion-ease);
 }
-.tag-pill:hover { border-color: var(--accent); }
 .tag-pill.is-ai { border-style: dashed; }
 .tag-pill button { border: 0; background: none; padding: 0; cursor: pointer; color: var(--text-muted); display: grid; place-items: center; }
 .tag-pill button:hover { color: #dc2626; }
@@ -156,7 +155,7 @@
   cursor: pointer;
   transition: border-color var(--motion-duration) var(--motion-ease), color var(--motion-duration) var(--motion-ease), background-color var(--motion-duration) var(--motion-ease);
 }
-.copy-cta:hover { border-color: var(--accent); color: var(--text-primary); }
+.copy-cta:hover { color: var(--text-primary); }
 .copy-cta.is-copied { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .ai-block h4 { margin: 0; font-family: var(--font-mono); font-size: var(--font-input-xs); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--text-muted); font-weight: var(--weight-regular); }
 .ai-block p { margin: 0; font-size: var(--font-body-xs); color: var(--text-secondary); }
@@ -330,7 +329,7 @@
 }
 .frow:last-child { border-bottom: 0; }
 .frow:hover { background: var(--surface-raised); }
-.frow:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.frow:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: -3px; }
 .frow.is-on,
 .frow.is-on:hover {
   background: var(--accent);
@@ -401,7 +400,7 @@
 }
 button.drill__bar { cursor: pointer; transition: background-color var(--motion-duration) var(--motion-ease); }
 button.drill__bar:hover { background: color-mix(in srgb, var(--text-primary) 9%, var(--surface-raised)); }
-button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: -3px; }
 .drill__arrow { flex: none; color: var(--text-muted); transition: color var(--motion-duration) var(--motion-ease); }
 .drill__crumb { color: var(--text-muted); flex: none; transition: color var(--motion-duration) var(--motion-ease); }
 .drill__back:hover .drill__crumb, .drill__back:hover .drill__arrow { color: var(--text-primary); }
@@ -426,7 +425,7 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 .drill__cat:last-child { border-bottom: 0; }
 .drill__cat:hover { background: var(--surface-raised); }
-.drill__cat:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.drill__cat:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: -3px; }
 .drill__kind {
   flex: 1; min-width: 0;
   font-family: var(--font-mono); font-size: var(--font-input-label);
@@ -482,8 +481,7 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 .graph-switch.is-on { color: var(--text-primary); }
 .graph-switch.is-on > i::after { transform: translateX(15px); background: var(--accent); }
-.graph-switch:hover > i { border-color: var(--text-primary); }
-.graph-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+/* no hover border and no focus ring: a toggle, see design-system/components/toggles.css */
 
 /* the â“˜ info bubble: every field interaction in one place, far right */
 .info-i {
@@ -640,7 +638,7 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
    is a quiet fact. The count pill beside the label already says it, so the
    button keeps its resting look and the pill carries the state on its own. The
    class stays on the element as a state hook. */
-.graph-rail__cat:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.graph-rail__cat:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: -2px; }
 
 /* remove all selected keyterms: a plain red CTA carrying the count */
 .graph-rail__clear {
@@ -655,7 +653,7 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
 .graph-rail__clear:hover { background: #dc2626; color: #fff; }
 .graph-rail__clear .cat-count { margin-left: 6px; }
 .graph-rail__clear:hover .cat-count { background: rgba(255, 255, 255, 0.22); color: #fff; }
-.graph-rail__clear:focus-visible { outline: 2px solid #dc2626; outline-offset: 2px; }
+.graph-rail__clear:focus-visible { outline: var(--focus-w) solid #dc2626; outline-offset: 2px; }
 
 /* the search / prompt component: ONE panel hanging beneath the toggle on
    the left. Search mode holds the single search field; Prompt mode holds
@@ -706,7 +704,6 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
               color var(--motion-duration) var(--motion-ease);
 }
 .xbtn:hover { background: color-mix(in srgb, var(--text-primary) 14%, var(--surface)); color: var(--text-primary); }
-.xbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* the composer: one dark line, chatgpt-concise. + finds similar to an
    upload, the arrow sends, Shift+Enter grows it. Same text size as search. */
@@ -744,7 +741,10 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
 .graph-ci__send { background: var(--accent); color: var(--on-accent); }
 .graph-ci__send:disabled { background: color-mix(in srgb, var(--text-primary) 8%, var(--surface)); color: var(--text-muted); cursor: default; }
 .graph-ci__icon:disabled { color: var(--text-muted); cursor: default; background: transparent; }
-.graph-ci__icon:focus-visible, .graph-ci__send:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* the send is filled with the accent, so its tint mixes toward the surface
+   (as .btn.is-primary does); the + tints like any icon CTA. No ring on
+   either: design-system/components/ctas.css */
+.graph-ci__send:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 84%, var(--surface)); }
 
 .graph-hud {
   position: absolute; top: var(--space-2); left: var(--space-2);
@@ -891,7 +891,7 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 .subnav__item:hover { color: var(--text-primary); }
 .subnav__item.is-on { background: var(--accent); color: var(--on-accent); }
-.subnav__item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.subnav__item:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: -2px; }
 
 /* ---- Gallery: three more ways of standing in front of the archive ---- */
 
@@ -913,7 +913,6 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
   transition: background-color var(--motion-duration) var(--motion-ease);
 }
 .gal-icon:hover { background: color-mix(in srgb, var(--text-primary) 6%, transparent); }
-.gal-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .gal-icon__frame {
   display: flex; align-items: center; justify-content: center;
   aspect-ratio: 1;
@@ -948,7 +947,7 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
   font-size: var(--font-body-sm); color: var(--text-secondary);
 }
 .gal-list__row:hover { background: color-mix(in srgb, var(--text-primary) 5%, transparent); }
-.gal-list__row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.gal-list__row:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: -2px; }
 .gal-list__row--head {
   position: sticky; top: 0; z-index: 2;
   background: var(--bg); cursor: default;
@@ -1137,8 +1136,7 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
   cursor: pointer;
   transition: color var(--motion-duration) var(--motion-ease), border-color var(--motion-duration) var(--motion-ease);
 }
-.analyze__page:hover { color: var(--text-primary); border-color: var(--accent); }
-.analyze__page:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.analyze__page:hover { color: var(--text-primary); }
 
 .analyze__main { min-width: 0; overflow-y: auto; }
 .analyze__scroll {
@@ -1282,10 +1280,7 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 .agentcard__switch.on::after,
 .conncard__switch.on::after { transform: translateX(15px); background: var(--accent); }
-.agentcard__switch:hover:not(:disabled),
-.conncard__switch:hover:not(:disabled) { border-color: var(--text-primary); }
-.agentcard__switch:focus-visible,
-.conncard__switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* no hover border and no focus ring: a toggle, see design-system/components/toggles.css */
 /* Connecting is a real call to a real source, and it can refuse. So the
    thumb BREATHES WHERE IT STANDS rather than sliding across: nothing has
    been decided yet, and a thumb that had already travelled would be
@@ -1530,7 +1525,6 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
   letter-spacing: 0.05em; color: var(--text-muted);
 }
 .conn-note svg { flex: none; opacity: 0.8; }
-.conn-cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* where a source lives, on the archive that cannot press anything */
 .conncard__where {
   font-family: var(--font-mono); font-size: var(--font-input-xs);
@@ -1591,7 +1585,6 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
   transition: color var(--motion-duration) var(--motion-ease);
 }
 .rule__head:hover { color: var(--accent); }
-.rule__head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rule__n {
   font-family: var(--font-mono); font-size: 12px; color: var(--accent);
   flex: none; align-self: center;
@@ -1697,8 +1690,6 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 .agent-cand.is-dead img { display: none; }
 .agent-cand.is-dead .agent-cand__fallback { display: flex; }
-.agent-cand:hover { border-color: var(--border-strong); }
-.agent-cand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .agent-cand__src {
   position: absolute; left: 0; right: 0; bottom: 0;
   padding: 8px 6px 4px;
@@ -1813,9 +1804,8 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
   padding: 5px 8px 4px; cursor: pointer;
   transition: color var(--motion-duration) var(--motion-ease), border-color var(--motion-duration) var(--motion-ease), background var(--motion-duration) var(--motion-ease);
 }
-.refine-chip:hover:not(.is-on) { color: var(--text-primary); border-color: var(--border-strong); }
+.refine-chip:hover:not(.is-on) { color: var(--text-primary); }
 .refine-chip.is-on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.refine-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .refine-chip:disabled { cursor: default; opacity: 0.6; }
 
 /* two lines for what the controls cannot say; a little air above the label */
@@ -1863,10 +1853,9 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
   transition: color var(--motion-duration) var(--motion-ease),
               border-color var(--motion-duration) var(--motion-ease);
 }
-.chatfilters__chip:hover { color: var(--text-primary); border-color: var(--border-strong); }
+.chatfilters__chip:hover { color: var(--text-primary); }
 .chatfilters__chip span { opacity: 0.55; font-size: 11px; line-height: 1; }
 .chatfilters__chip:hover span { opacity: 1; }
-.chatfilters__chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chatfilters__all {
   font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em;
   background: none; border: 0; padding: 2px 0 0; margin-left: 2px; cursor: pointer;
@@ -1970,7 +1959,6 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
   transition: border-color var(--motion-duration) var(--motion-ease);
 }
 .lt__cell:hover .lt__tile { border-color: var(--border-strong); }
-.lt__cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lt__tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .lt__fallback {
   display: none; position: absolute; inset: 0; padding: 8px;
@@ -2055,7 +2043,6 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
               color var(--motion-duration) var(--motion-ease);
 }
 .closebtn:hover { background: color-mix(in srgb, var(--text-primary) 14%, var(--surface)); color: var(--text-primary); }
-.closebtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* pieces that only exist inside the mobile drawers */
 .sheet-only { display: none; }
@@ -2258,8 +2245,6 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
               background var(--motion-duration) var(--motion-ease),
               opacity var(--motion-duration) var(--motion-ease);
 }
-.agent-cta:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
-.agent-cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .agent-cta__l { font-size: var(--font-body-xs); line-height: 1.4; color: var(--text-primary); }
 .agent-cta__s {
   font-family: var(--font-mono); font-size: 8.5px;
@@ -2363,7 +2348,6 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
   background: rgba(20, 20, 20, 0.68);
   border-color: rgba(255, 255, 255, 0.4);
 }
-.inspector__x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---- the conversation shell: a fixed header, a scrolling thread, and a
    composer that never leaves the bottom of the panel ---- */
@@ -2393,7 +2377,6 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
   background: color-mix(in srgb, var(--text-primary) 8%, transparent);
   color: var(--text-primary);
 }
-.chathead__toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chathead__chevron { transition: transform var(--motion-duration) var(--motion-ease); }
 .chathead__chevron.is-expanded { transform: rotate(180deg); }
 .conversation-body {
@@ -2415,36 +2398,50 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
   flex: 1; min-height: 0; overflow-y: auto;
   display: flex; flex-direction: column; gap: 14px;
   padding: 14px var(--space-2);
-  transition: opacity 520ms var(--motion-ease-sheet);
+  /* coming back, it waits for the list to finish leaving */
+  transition: opacity 200ms var(--motion-ease) 80ms;
 }
-/* while the drawer is out the thread stands back beneath it and takes no
-   clicks; the X, Escape and the History pill are the ways to close */
-.chatstage.is-hist .chatscroll { opacity: 0.35; pointer-events: none; }
+/* while the list is up the thread steps out first, quickly, so the two are
+   never seen through each other, and takes no clicks; the X, Escape and the
+   History pill are the ways to close */
+.chatstage.is-hist .chatscroll { opacity: 0; pointer-events: none; transition-duration: 90ms; transition-delay: 0s; }
 .chathead .closebtn:disabled { opacity: 0.45; cursor: default; }
 
-/* ---- History: the panel's memory, as a drawer from its left edge ----
-   Not a popover over the thread (a second window laid on the first) and
-   not a fold from the head: the list slides in from the left on the house
-   ease-out and covers most of the thread, the way every phone taught. One
-   open chat, the dot on it; pick another and the drawer closes on its own.
-   The pill is a word and a clock, no chevron, inverted while it is out. */
+/* ---- History: the panel's memory, in place of the thread ----
+   Not a popover over the thread (a second window laid on the first). The
+   list takes the chat area where it stands. One open chat, the dot on it;
+   pick another and the list closes on its own. The pill is a word and a
+   clock, no chevron, inverted while the list is up: that inversion is what
+   ties the list to the button that asked for it. */
 .histpill { display: inline-flex; align-items: center; gap: 6px; }
 .histpill svg { display: block; flex: none; }
 .histpill[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
 .histpill[aria-expanded="true"]:hover { background: var(--accent); color: var(--on-accent); }
-/* the list rises from the bottom of the chat area like a sheet and settles
-   on a long ease-out (expo): fast off the floor, slow to land. Leaving is
-   the same curve, a little quicker. */
+/* A fade through, not a slide. Nothing crosses the panel: it used to rise
+   from the floor of the chat area on a 520ms expo, a whole sheet travelling
+   the height of the panel to show a short list. Now the thread steps out
+   (90ms, above), the list's surface fades up in its place, and the rows
+   settle in one after another, each dropping 4px out from under the bar,
+   the way the Filters panel drops from under the rail. Small distance,
+   short time: you see a list arrive without watching it travel. Leaving is
+   a plain fade, quicker than arriving. */
 .chat-hist {
   position: absolute; inset: 0; z-index: 2;
   display: flex; flex-direction: column; min-height: 0;
   background: var(--surface);
-  box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.18);
-  transform: translateY(100%); visibility: hidden;
-  transition: transform 380ms var(--motion-ease-sheet), visibility 0s linear 380ms;
+  opacity: 0; visibility: hidden;
+  transition: opacity 120ms var(--motion-ease), visibility 0s linear 120ms;
 }
-.chat-hist.is-open { transform: none; visibility: visible; transition: transform 520ms var(--motion-ease-sheet), visibility 0s; }
+.chat-hist.is-open { opacity: 1; visibility: visible; transition: opacity 160ms var(--motion-ease) 40ms, visibility 0s; }
 .chat-hist__list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+/* --i is the row's place in the list, capped in the markup so a long
+   history still lands in under half a second */
+@keyframes hist-row-in { from { opacity: 0; transform: translateY(-4px); } }
+.chat-hist.is-open .chat-hist__row,
+.chat-hist.is-open .chat-hist__empty {
+  animation: hist-row-in 240ms var(--motion-ease) both;
+  animation-delay: calc(60ms + var(--i, 0) * 24ms);
+}
 .chat-hist__row {
   position: relative; display: flex; align-items: center; gap: 10px;
   width: 100%; min-height: 42px; padding: 0 var(--space-2);
@@ -2454,7 +2451,7 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
   transition: background var(--motion-duration) var(--motion-ease), color var(--motion-duration) var(--motion-ease);
 }
 .chat-hist__row:hover { background: var(--accent-wash); color: var(--text-primary); }
-.chat-hist__row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chat-hist__row:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: -2px; }
 .chat-hist__row.is-on { color: var(--text-primary); }
 /* the bar above the list: the grey pill on the left, the X at the far right */
 .chat-hist__bar {
@@ -2471,7 +2468,6 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 .chat-hist__close svg { display: block; }
 .chat-hist__close:hover { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 7%, var(--surface)); }
-.chat-hist__close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chat-hist__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--green-500, #7ebb1c); }
 .chat-hist__t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-body-sm); }
 .chat-hist__x {
@@ -2495,7 +2491,8 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
 .chat-hist__foot button:hover { color: var(--text-primary); }
 .chat-hist__empty { padding: 14px var(--space-2); font-size: var(--font-body-xs); color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) {
-  .chat-hist, .chat-hist.is-open, .chatscroll { transition: none; }
+  .chat-hist, .chat-hist.is-open, .chatscroll, .chatstage.is-hist .chatscroll { transition: none; }
+  .chat-hist.is-open .chat-hist__row, .chat-hist.is-open .chat-hist__empty { animation: none; }
 }
 
 
@@ -2542,7 +2539,6 @@ button.drill__bar:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 .msg-acts button:hover { background: color-mix(in srgb, var(--text-primary) 8%, transparent); color: var(--text-primary); }
 .msg-acts button:disabled { opacity: 0.4; cursor: default; }
-.msg-acts button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* the full capability sheet, grouped by the archetype that owns each skill */
 .agent-skills { display: flex; flex-direction: column; gap: 14px; }

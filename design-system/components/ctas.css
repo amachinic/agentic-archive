@@ -1,0 +1,65 @@
+/* ============================================================
+   CTAS — Orchard design system
+   Everything that does something when pressed: buttons, pills, chips,
+   icon buttons (the composer's + and send, History, New, the close Xs, a
+   reply's own controls), the offers above the composer, the GitHub mark,
+   image tiles. Toggles are CTAs too, with a sheet of their own
+   (toggles.css).
+
+   NO FOCUS RING. A CTA draws no outline when it is selected, from the
+   mouse or the keyboard. A click followed by any key (Shift, the
+   screenshot shortcut) used to bring the browser's ring back, thick and
+   black in light, white in dark, round whatever was last pressed.
+
+   HOVER IS A TINT, NOT A BORDER. A CTA answers the pointer by taking a
+   slight wash of the text colour over whatever fill it has: a touch darker
+   in light, a touch lighter in dark. It never lights its border in the
+   accent, which reads as the same outline from the other direction.
+     --cta-wash          the wash, 6% of the text colour
+     accent-filled CTAs  (send, .btn.is-primary) mix toward the surface
+                         instead, since a wash of white on white is nothing
+   Most icon CTAs carry their tint in their own sheet already; the list
+   below gives it to the ones whose hover was only a border or a colour.
+
+   THE EXCEPTION: MENU ITEMS KEEP THE RING. The rectangular rows and rail
+   buttons of the filter and navigation menus are moved through with the
+   keyboard as a list, and the ring is where you are in it:
+     .nav-item              the sidebar's rows (views, folders, agents)
+     .graph-rail__cat       Filters, Settings
+     .graph-rail__clear     the rail's Clear
+     .frow, .drill__bar,
+     .drill__cat            the filter menu's rows and rooms
+     .select__opt           a dropdown's options
+     .subnav__item          the Gallery's sub-navigation
+     .chat-hist__row        the conversation list
+     .gal-list__row         the Gallery's list rows
+     input[type=range]      the sliders in Settings
+   Each draws var(--focus-w) in the accent in its own rule. A new menu
+   item joins by drawing one; a new CTA joins by drawing nothing.
+   ============================================================ */
+:root {
+  --cta-wash: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+/* the default: no ring. :where() weighs nothing, so a menu item's own
+   ring, and an input's own focus treatment, still win */
+:where(:focus-visible) { outline: none; }
+
+/* the tint, laid over the CTA's own fill as an image so it works on any
+   fill, transparent included, without each sheet restating its colour */
+:is(
+  .btn:not(.is-primary):not(.is-ghost),
+  .pill:not(.pill--static),
+  .tag-pill,
+  .copy-cta:not(.is-copied),
+  .dropzone,
+  .analyze__page,
+  .agent-cta:not(.is-picked),
+  .refine-chip:not(.is-on),
+  .chatfilters__chip,
+  .conncard__more,
+  .agent-cand,
+  .rule__head
+):hover:not(:disabled) {
+  background-image: linear-gradient(var(--cta-wash), var(--cta-wash));
+}
