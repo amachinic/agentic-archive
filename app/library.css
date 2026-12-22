@@ -44,29 +44,29 @@
 .swatch-row i { display: block; height: 100%; }
 
 /* ---- Inspector ----
-   Split in two for motion: the SHELL slides in once when a selection first
-   opens the panel; the CONTENT (remounted per image) cross-fades on every hop
-   through similar images, so browsing a chain feels fluid, not slammed. */
+   Split in two for motion: the SHELL opens once when a selection first
+   opens the panel, exactly as the chat panel does (panel-in: fade in and
+   settle down from under the rail; no sideways slide); the CONTENT
+   (remounted per image) fades on every hop through similar images, so
+   browsing a chain feels fluid, not slammed. */
 /* The inspector reads on the LEFT: the selected image is what the field is
    currently about, so it takes the reading edge, and the conversation
-   answers from the far side. Its hairline and its entrance follow it —
-   a panel on the left divides on its right and arrives from the left. */
+   answers from the far side. A panel on the left divides on its right. */
 .inspector-shell {
   width: var(--inspector-w);
   flex: none;
   border-right: 1px solid var(--border);
   background: var(--surface);
   overflow: hidden;
-  animation: inspector-in 280ms var(--motion-ease) both;
+  animation: panel-in var(--motion-panel) var(--motion-ease) both;
 }
-@keyframes inspector-in { from { transform: translateX(-32px); opacity: 0; } }
 .inspector {
   width: 100%;
   height: 100%;
   background: var(--surface);
   overflow-y: auto;
   overscroll-behavior: contain;
-  animation: content-in 220ms var(--motion-ease) both;
+  animation: content-fade 220ms var(--motion-ease) both;
 }
 /* Standalone use (no shell wrapper): behave like the old fixed panel. */
 .work > .inspector {
@@ -302,7 +302,8 @@
   backdrop-filter: blur(12px);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
   z-index: 8;
-  animation: content-in 160ms var(--motion-ease) both;
+  /* a panel hanging from the rail opens like the chat panel (panel-in) */
+  animation: panel-in var(--motion-panel) var(--motion-ease) both;
 }
 .graph-drop--terms {
   display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0;
@@ -391,11 +392,9 @@
    .frow contract above, unchanged, so both rooms read as one material. */
 .graph-drillbtn.is-open { background: var(--surface-raised); color: var(--text-primary); border-color: var(--border); }
 /* FILTERS is NEW, so it enters; the thirteen chips are GONE, and per the house
-   rule exits stay instant. The 8px settles it into the exact left edge ARTIST
-   occupied, inside the inspector's own 280ms envelope so the two read as one
-   gesture rather than a sequel. */
-.graph-drillwrap { animation: drill-chip-in 140ms var(--motion-ease) 120ms both; }
-@keyframes drill-chip-in { from { opacity: 0; transform: translateX(8px); } }
+   rule exits stay instant. It fades in where it stands: nothing in the rail
+   moves sideways. */
+.graph-drillwrap { animation: content-fade 140ms var(--motion-ease) 120ms both; }
 
 .graph-drop--drill { --drill-h: min(360px, 52vh); }
 .drill__viewport { position: relative; height: var(--drill-h); overflow: hidden; flex: none; }
@@ -700,12 +699,9 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   backdrop-filter: blur(10px);
   min-height: 0;
   overflow-y: auto;
-  /* it arrives after the field: down and out from under the rail */
-  animation: panel-in 420ms var(--motion-ease) both;
-}
-@keyframes panel-in {
-  from { opacity: 0; transform: translateY(-12px); }
-  to { opacity: 1; transform: none; }
+  /* it arrives after the field: down and out from under the rail. This is
+     THE panel entrance (panel-in, globals.css); every other panel copies it */
+  animation: panel-in var(--motion-panel) var(--motion-ease) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .graph-below { animation: none; }
@@ -1994,9 +1990,11 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   backdrop-filter: blur(10px);
   border: 1px solid var(--border); border-top: 0; border-right: 0;
   border-radius: 0 0 0 var(--radius-lg);
-  transition: width 560ms var(--motion-ease), opacity 320ms var(--motion-ease);
 }
-.lighttable.is-in { width: 400px; opacity: 1; }
+/* it opens like the chat panel it sits beside (panel-in), at its full width
+   at once: it used to grow sideways out of the panel's edge, the one panel
+   that slid. Closing is instant, as every exit is. */
+.lighttable.is-in { width: 400px; opacity: 1; animation: panel-in var(--motion-panel) var(--motion-ease) both; }
 /* while the table is open the panel's rounded corner passes to it */
 .chatdock:has(.lighttable.is-in) > .graph-below { border-radius: 0; }
 /* content holds its shape while the pane's width animates */
