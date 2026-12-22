@@ -29,6 +29,8 @@ export type ImageRow = {
   ai_title: string | null;
   ai_description: string | null;
   artist: string | null;
+  /** the image's artist keyterms, joined; set by listImages only */
+  artist_terms?: string | null;
   rating: number;
   flagged: number;
   note: string | null;
@@ -109,6 +111,20 @@ export function listImages(f: LibraryFilter = {}): { rows: ImageRow[]; total: nu
   const rows = (conn
     .prepare("SELECT " + IMG_COLS + " FROM images" + whereSql + " ORDER BY " + order + " LIMIT ? OFFSET ?")
     .all(...params, f.limit ?? 120, f.offset ?? 0) as RawImage[]).map(hydrate);
+
+  /* Artists live as keyterms (kind "artist"), not in images.artist, which no
+     ingest fills: 355 of the 926 public images name an artist that way and
+     none in the column. A listing carries them, so a list, a carousel or the
+     Gallery can say who made the work. */
+  if (rows.length) {
+    const ids = rows.map((r) => r.id);
+    const named = conn.prepare(
+      "SELECT it.image_id AS id, group_concat(t.name, ', ') AS names FROM image_tags it JOIN tags t ON t.id = it.tag_id" +
+      " WHERE t.kind = 'artist' AND it.image_id IN (" + ids.map(() => "?").join(",") + ") GROUP BY it.image_id",
+    ).all(...ids) as unknown as { id: number; names: string }[];
+    const byId = new Map(named.map((n) => [n.id, n.names]));
+    for (const r of rows) r.artist_terms = byId.get(r.id) ?? null;
+  }
 
   return { rows, total };
 }

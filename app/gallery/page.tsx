@@ -10,7 +10,7 @@ export default async function GalleryPage() {
   const items: GalleryItem[] = rows.map((r) => ({
     id: r.id,
     title: r.ai_title || r.filename,
-    artist: r.artist ?? null,
+    artist: r.artist || r.artist_terms || null,
     w: r.width ?? 1,
     h: r.height ?? 1,
     hex: r.dominant_hex ?? "#222",

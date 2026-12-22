@@ -1138,7 +1138,9 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   font-size: var(--font-body-xs); color: var(--text-muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.flist__row .swatch-row { width: 72px; }
+/* a hairline round the palette, so a dark colour on the dark page still
+   reads as part of the bar instead of a gap in it */
+.flist__row .swatch-row { width: 72px; height: 8px; outline: 1px solid var(--border); }
 .flist .load-more { border: 0; }
 @container (max-width: 820px) {
   .flist__row { grid-template-columns: 48px minmax(0, 3fr) minmax(0, 1.1fr) 72px 96px; }
