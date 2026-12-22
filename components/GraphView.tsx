@@ -29,6 +29,7 @@ import { IconGitHub, IconX, IconPlus, IconCheck, IconCaret, IconChevronDown, Ico
 import { loadConvos, saveConvos, newConvoId, type Convo } from "@/lib/conversations";
 import ThemeToggle from "./ThemeToggle";
 import ToolCheck from "./ToolCheck";
+import TagList from "./TagList";
 import type { PixMode } from "./ArchetypePix";
 import type { ChatMsg } from "@/lib/vision";
 
@@ -75,12 +76,19 @@ const REVEAL_SPAN = REVEAL_LEAD + REVEAL_FADE;
 /* the conversation holds more than words: tool calls the agent made, and
    proposals waiting on the human */
 type ThreadItem =
-  | { type: "msg"; role: "user" | "assistant"; content: string }
-  | { type: "tool"; tool: string; detail: string; result: string; status: "running" | "done" }
-  /* the turn's head: ATLAS speaking from inside the thread, narrating what
-     is being done; the tool rows nest beneath it and the reply closes the
-     block (treatment I from the presence sandbox) */
-  | { type: "head"; what: string; status: "running" | "done" }
+  /* tags: a reply that opened the tag list carries its scope, and the list
+     draws under the sentence from the field data (components/TagList.tsx).
+     ids null is the whole library. */
+  | { type: "msg"; role: "user" | "assistant"; content: string; tags?: { ids: number[] | null } }
+  /* at / end: when the step started and finished (ms), for the task card's
+     timings; absent on conversations saved before they were kept */
+  | { type: "tool"; tool: string; detail: string; result: string; status: "running" | "done"; at?: number; end?: number }
+  /* the turn's head: ATLAS at work on one turn. It and the tool rows after
+     it draw as ONE task card (treatment C, turns sandbox): a line saying
+     what is happening now, opening onto every step. plan is the tools the
+     turn will run, known once the agent answers, so steps still to come
+     can show before they start. */
+  | { type: "head"; what: string; status: "running" | "done"; plan?: string[]; at?: number; end?: number }
   | { type: "proposal"; name: string; note: string; ids: number[]; exists?: boolean; status: "pending" | "accepted" | "rejected" | "superseded" }
   | { type: "ctas"; options: CtaOpt[]; picked: string | null }
   /* the durable ledger (events table) rides in with the block, read once
@@ -167,6 +175,7 @@ type OutRow = { icon: "folder" | "foldercheck" | "drive" | "check"; text: string
 const COMMANDS = [
   { cmd: "/find", key: "find", label: "Find something", hint: "search the library, re-form the field", arch: "curator" },
   { cmd: "/filter", key: "filter", label: "Filter by keyterm", hint: "a category, then a keyterm in it", arch: "curator" },
+  { cmd: "/tags", key: "tags", label: "List the tags", hint: "every keyterm on the field, by kind", arch: "curator" },
   { cmd: "/sort", key: "sort", label: "Sort the canvas", hint: "re-order the spiral by colour or light", arch: "curator" },
   { cmd: "/tag", key: "tag", label: "Tag my new images", hint: "keyterms for the un-analyzed", arch: "archivist" },
   { cmd: "/save", key: "save", label: "Save a folder", hint: "keep digital, mirror to disk, or both", arch: "media manager" },
@@ -174,23 +183,25 @@ const COMMANDS = [
 ];
 
 /* Every tool the panel can show, attributed to the lens doing it and spoken
-   as a task rather than a call. The row leads with the lens's own ident —
-   ArchetypePix verb while running, pixel check once done — and the raw
-   tool(args) form survives on hover and in the ledger. */
-const TOOL_META: Record<string, { who: string; mode: PixMode; task: string }> = {
-  search_library: { who: "curator", mode: "forms", task: "searching the library" },
-  filter_by_terms: { who: "curator", mode: "forms", task: "narrowing by keyterms" },
-  expand_similar: { who: "curator", mode: "forms", task: "widening to what resembles it" },
-  show_field: { who: "curator", mode: "forms", task: "re-forming the field" },
-  sort_field: { who: "curator", mode: "forms", task: "re-ordering the grid" },
-  release_field: { who: "curator", mode: "forms", task: "releasing the field" },
-  search_outside: { who: "historian", mode: "seek", task: "searching the connected sources" },
-  propose_folder: { who: "media manager", mode: "drop", task: "staging a folder for your accept" },
-  create_collection: { who: "media manager", mode: "drop", task: "filing the folder" },
-  add_to_collection: { who: "media manager", mode: "drop", task: "placing the images in it" },
-  export_folder: { who: "media manager", mode: "drop", task: "mirroring real files to disk" },
-  scan_duplicates: { who: "archivist", mode: "scan", task: "scanning for doubles" },
-  remove_duplicates: { who: "archivist", mode: "scan", task: "removing the lesser copies" },
+   as a task rather than a call: "task" while it runs, "done" once it has.
+   A step leads with the lens's own ident — ArchetypePix verb while running,
+   pixel check once done — and the raw tool(args) form survives on hover and
+   in the ledger. */
+const TOOL_META: Record<string, { who: string; mode: PixMode; task: string; done: string }> = {
+  search_library: { who: "curator", mode: "forms", task: "searching the library", done: "searched the library" },
+  filter_by_terms: { who: "curator", mode: "forms", task: "narrowing by keyterms", done: "narrowed by keyterms" },
+  expand_similar: { who: "curator", mode: "forms", task: "widening to what resembles it", done: "widened to what resembles it" },
+  show_field: { who: "curator", mode: "forms", task: "re-forming the field", done: "re-formed the field" },
+  sort_field: { who: "curator", mode: "forms", task: "re-ordering the grid", done: "re-ordered the grid" },
+  release_field: { who: "curator", mode: "forms", task: "releasing the field", done: "released the field" },
+  list_tags: { who: "curator", mode: "scan", task: "reading the tags", done: "read the tags" },
+  search_outside: { who: "historian", mode: "seek", task: "searching the connected sources", done: "searched the connected sources" },
+  propose_folder: { who: "media manager", mode: "drop", task: "staging a folder for your accept", done: "staged a folder for your accept" },
+  create_collection: { who: "media manager", mode: "drop", task: "filing the folder", done: "filed the folder" },
+  add_to_collection: { who: "media manager", mode: "drop", task: "placing the images in it", done: "placed the images in it" },
+  export_folder: { who: "media manager", mode: "drop", task: "mirroring real files to disk", done: "mirrored real files to disk" },
+  scan_duplicates: { who: "archivist", mode: "scan", task: "scanning for doubles", done: "scanned for doubles" },
+  remove_duplicates: { who: "archivist", mode: "scan", task: "removing the lesser copies", done: "removed the lesser copies" },
 };
 /* the verb each capability performs, drawn rather than spelled */
 type IconFn = (p: React.SVGProps<SVGSVGElement>) => React.ReactElement;
@@ -203,7 +214,7 @@ const CTA_ICON: Record<string, IconFn> = {
   timeline: IconClock,
   "post-save": IconFolder, "post-release": IconRefresh,
   "save-new": IconPlus, "save-existing": IconFolder, "save-local": IconDrive,
-  filter: IconTag, dedupe: IconCheck, "dedupe-go": IconTrash, skills: IconAgent,
+  filter: IconTag, tags: IconTag, dedupe: IconCheck, "dedupe-go": IconTrash, skills: IconAgent,
   "go-analyze": IconSparkle,
 };
 const ctaIcon = (key: string): IconFn | null =>
@@ -218,6 +229,7 @@ const CTA_META: Record<string, CtaOpt> = {
   timeline: { key: "timeline", label: "Ledger", sub: "archivist" },
   find: { key: "find", label: "Find something", sub: "curator" },
   filter: { key: "filter", label: "Filter by keyterm", sub: "curator" },
+  tags: { key: "tags", label: "List the tags", sub: "curator" },
   sort: { key: "sort", label: "Sort the canvas", sub: "curator" },
   "post-release": { key: "post-release", label: "Show everything again", sub: "curator" },
   save: { key: "save", label: "Save a folder", sub: "media manager" },
@@ -236,7 +248,7 @@ const READ_ONLY_CTAS: CtaOpt[] = [CTA_META.find, CTA_META.filter, CTA_META.sort,
 /* everything Atlas can actually do today, under the archetype that owns it */
 const SKILLS: { arch: string; note: string; keys: string[] }[] = [
   { arch: "Archivist", note: "knows what things are", keys: ["tag", "dedupe", "timeline"] },
-  { arch: "Curator", note: "decides what belongs together", keys: ["find", "filter", "sort", "post-release"] },
+  { arch: "Curator", note: "decides what belongs together", keys: ["find", "filter", "tags", "sort", "post-release"] },
   { arch: "Media Manager", note: "puts things where they live", keys: ["save-new", "save-existing", "save-local"] },
 ];
 
@@ -679,6 +691,131 @@ function RefineBlock({ item, busy, platforms, onGo }: {
   );
 }
 
+/* ---- a turn's work: the task card ----
+   Treatment C from the turns sandbox. A turn's work is ONE outlined card
+   under one ATLAS, where it used to be a head narrating over a boxed row
+   per step, the head flipping to "replied", and a second ATLAS on the reply.
+   Closed, the card's line always says what is happening now: the lens at
+   work, its task, how far through the plan, and a hairline of progress
+   along its foot. Done, the same line is the turn's receipt: who worked, how
+   many steps, how long. The chevron opens every step on one rail: done with
+   its result, running with its lens's ident, still to come. Before the
+   agent has answered there are no steps to show yet, so the turn is one
+   thinking line. A run of rows with no head (the shortcut flows) is a card
+   too, without a plan. */
+type HeadItem = Extract<ThreadItem, { type: "head" }>;
+type ToolItem = Extract<ThreadItem, { type: "tool" }>;
+const took = (a?: number, b?: number) => (a && b && b >= a ? ((b - a) / 1000).toFixed(1) + "s" : null);
+/* a check that resolved this long ago is drawn resolved, not resolving */
+const SETTLED_AFTER = 1500;
+const settledAt = (end?: number) => !!end && Date.now() - end > SETTLED_AFTER;
+
+function TaskTurn({ head, tools }: { head: HeadItem | null; tools: ToolItem[] }) {
+  const [open, setOpen] = useState(false);
+  const stepsId = useId();
+  const plan = head?.plan ?? [];
+  const total = Math.max(plan.length, tools.length);
+  const running = tools.find((t) => t.status === "running");
+  const done = tools.filter((t) => t.status === "done").length;
+  const live = head ? head.status === "running" : !!running;
+
+  if (!total) {
+    if (!live) return null;
+    return (
+      <div className="agent-turn">
+        <span className="mono-xs">atlas</span>
+        <p className="agent-think"><GlyphLoader size={15} working /><span className="agent-shim">{head?.what ?? "working"}…</span></p>
+      </div>
+    );
+  }
+
+  /* what the line is on: the running step, or in the breath between two
+     steps the one about to start; "writing the reply" only once every
+     planned step is done */
+  const cur = running?.tool ?? (live && done < plan.length ? plan[done] : undefined);
+  const rm = cur ? TOOL_META[cur] : undefined;
+  const last = tools[tools.length - 1];
+  const stalled = !!head && head.status === "done" && head.what === "stalled";
+  const pct = live ? Math.min(1, (done + (running ? 0.5 : 0)) / total) : 1;
+  const whos = [...new Set(tools.map((t) => TOOL_META[t.tool]?.who ?? "atlas"))];
+  const spent = head ? took(head.at, head.end) : took(tools[0]?.at, last?.end);
+  const rows = live ? total : tools.length;
+
+  return (
+    <div className="agent-turn">
+      <span className="mono-xs">atlas</span>
+      <div className={"agent-task" + (open ? " is-open" : "") + (live ? "" : " is-done")}>
+        <button
+          type="button"
+          className="agent-task__head"
+          aria-expanded={open}
+          aria-controls={open ? stepsId : undefined}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {live ? (
+            <>
+              {cur ? <ToolCheck running mode={rm?.mode} size={13} /> : <GlyphLoader size={13} working />}
+              <span className="agent-task__who">{rm?.who ?? "atlas"}</span>
+              <span className="agent-task__txt">
+                <span className="agent-shim">
+                  {cur ? (rm?.task ?? cur) : done ? "writing the reply" : (head?.what ?? "working")}…
+                </span>
+              </span>
+              {plan.length > 0 && <span className="agent-task__n">{Math.min(done + (cur ? 1 : 0), total)}/{total}</span>}
+            </>
+          ) : (
+            <>
+              {stalled
+                ? <ToolCheck running={false} rest settled size={13} />
+                : <ToolCheck running={false} mode={last ? TOOL_META[last.tool]?.mode : undefined} settled={settledAt(head?.end ?? last?.end)} size={13} />}
+              <span className="agent-task__who">{whos.join(" · ")}</span>
+              <span className="agent-task__txt">
+                {stalled ? "stalled" : tools.length === 1 ? (TOOL_META[tools[0].tool]?.done ?? tools[0].tool) : tools.length + " steps"}
+              </span>
+              {spent && <span className="agent-task__n">{spent}</span>}
+            </>
+          )}
+          <span className="agent-task__chev"><IconChevronDown width={12} height={12} /></span>
+        </button>
+        {open && (
+          <ol className="agent-task__steps" id={stepsId}>
+            {Array.from({ length: rows }, (_, k) => {
+              const t = tools[k];
+              const name = t ? t.tool : plan[k];
+              const m = TOOL_META[name];
+              const st = !t ? "todo" : t.status === "running" ? "run" : "done";
+              const time = t ? took(t.at, t.end) : null;
+              return (
+                <li
+                  key={k}
+                  className={"agent-step is-" + st}
+                  title={t ? t.tool + (t.detail ? "(" + t.detail + ")" : "()") : undefined}
+                >
+                  <span className="agent-step__node">
+                    {st === "todo"
+                      ? <ToolCheck running={false} rest settled size={13} />
+                      : <ToolCheck running={st === "run"} mode={m?.mode} settled={settledAt(t?.end)} size={13} />}
+                  </span>
+                  <span className="agent-step__body">
+                    <span className="agent-step__t">
+                      {st === "done" ? (m?.done ?? name) : st === "run" ? (m?.task ?? name) + "…" : (m?.task ?? name)}
+                    </span>
+                    <span className="agent-step__m">
+                      {m?.who ?? "atlas"}{st === "run" ? " · working" : st === "done" && time ? " · " + time : ""}
+                    </span>
+                  </span>
+                  {st === "done" && t?.result && <span className="agent-step__r">{t.result}</span>}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        {plan.length > 0 && <span className="agent-task__bar" style={{ width: (pct * 100).toFixed(1) + "%" }} />}
+      </div>
+    </div>
+  );
+}
+
 /* ---- the offer strip ----
    One row of quick asks above the composer. It scrolls sideways — by wheel,
    by touch, or by pressing and pulling with the pointer — and whichever
@@ -727,7 +864,7 @@ function OfferStrip({ opts, reveal, busy, onPick }: {
           <button
             key={o.key}
             type="button"
-            className={"agent-cta agent-offers__cta" + (reveal ? " agent-cta--reveal" : "")}
+            className={"agent-cta agent-cta--pill agent-offers__cta" + (reveal ? " agent-cta--reveal" : "")}
             style={reveal ? { animationDelay: i * 60 + "ms" } : undefined}
             disabled={busy}
             onClick={() => onPick(o)}
@@ -861,22 +998,31 @@ export default function GraphView({
   const [trail, setTrail] = useState<number[]>([]);
 
   /* ---- the collapsing rail ----
-     The inspector is a FLEX SIBLING of the stage (.inspector-shell, flex:none
-     at clamp(400px, 30vw, 600px)), so selecting a card does not cover the rail,
-     it NARROWS it — and thirteen category chips are ~1443px of chrome the
-     stage no longer has. They were being clipped by .graph-stage's overflow,
-     silently, from the right end: PROCESS, FORMAT, MEDIUM, MANUAL.
+     The rail is its own row ABOVE the inspector and the stage (.work--railed),
+     not a strip inside the stage. Selecting a card opens the inspector BELOW
+     it, so the filter menu stays exactly where it was: it neither slides
+     right by the inspector's width nor folds into FILTERS because a card was
+     picked. It used to live in the stage, and the inspector, a flex sibling
+     of the stage, narrowed both: the whole menu jumped ~500px and collapsed.
 
-     The rule is deliberately BOTH halves. A selection always collapses the
-     rail, because that is the behaviour the surface promises and it holds on
-     any monitor. Width is a FLOOR under it, not a substitute: at a 1440
-     viewport with nothing selected the rail is already ~250px over budget and
-     clips three chips, which the 721-1180px wrap rule at library.css never
-     catches because it interrogates the VIEWPORT while the thing that shrank
-     is the stage. Trigger on selection alone and that bug survives untouched. */
+     What it still answers to is its OWN width. Thirteen category chips are
+     ~1443px of chrome; on a window too narrow for them the rail is the one
+     FILTERS door, chosen by measuring the rail itself (the 721-1180px wrap
+     rule at library.css interrogates the viewport, which is not the thing
+     that runs out of room). */
   const RAIL_FITS_AT = 1560; // the natural rail (1443px) rounded up to cover Clear (1532px)
-  const [stageW, setStageW] = useState(Infinity);
-  const railCollapsed = selected !== null || stageW < RAIL_FITS_AT;
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const [railW, setRailW] = useState(Infinity);
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el) return;
+    const measure = () => { const w = el.getBoundingClientRect().width; if (w > 0) setRailW(w); };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const railCollapsed = railW < RAIL_FITS_AT;
   /* which room the collapsed panel is showing: null = the category list,
      a kind = that category's terms. Whether the panel is actually DEEP is
      derived later, from whether that room exists in kinds — never from the
@@ -1222,19 +1368,50 @@ export default function GraphView({
       : thread.some((m) => m.type === "timeline") ? "Ledger"
       : thread.find((m): m is Extract<ThreadItem, { type: "msg" }> => m.type === "msg")?.content.slice(0, 48) ?? null);
 
-  /* which items sit inside a turn: everything after a head, until the
-     conversation returns to the user — their message, or choices offered
-     to them. The reply is part of the block; the head names the speaker. */
-  const nestedFlags = useMemo(() => {
-    const flags: boolean[] = [];
-    let inTurn = false;
-    for (const x of thread) {
-      if (x.type === "head") { inTurn = true; flags.push(false); continue; }
-      if (x.type === "ctas" || x.type === "refine" || x.type === "skills" || x.type === "timeline" || (x.type === "msg" && x.role === "user")) inTurn = false;
-      flags.push(inTurn);
+  /* How the thread draws as turns. A head and the tool rows after it are
+     ONE task card, keyed at the head; a run of rows with no head is one
+     card keyed at its first row; every other row of a card draws nothing
+     on its own. And ATLAS is named once per turn: a reply that follows its
+     card, or Atlas's own earlier words, goes unlabelled until the
+     conversation returns to the user — their message, or a choice put to
+     them. */
+  const turnView = useMemo(() => {
+    const groups = new Map<number, { head: number | null; tools: number[] }>();
+    let cur: { head: number | null; tools: number[] } | null = null;
+    for (let i = 0; i < thread.length; i++) {
+      const x = thread[i];
+      if (x.type === "head") { cur = { head: i, tools: [] }; groups.set(i, cur); continue; }
+      if (x.type === "tool") {
+        if (cur) cur.tools.push(i);
+        else { cur = { head: null, tools: [i] }; groups.set(i, cur); }
+        continue;
+      }
+      cur = null;
     }
-    return flags;
+    const quiet = new Set<number>();
+    let named = false;
+    for (let i = 0; i < thread.length; i++) {
+      const x = thread[i];
+      const g = groups.get(i);
+      if (g) {
+        /* the same test TaskTurn makes before drawing nothing */
+        const h = g.head === null ? null : thread[g.head];
+        if (g.tools.length > 0 || (h?.type === "head" && (h.status === "running" || !!h.plan?.length))) named = true;
+        continue;
+      }
+      if (x.type === "msg") {
+        if (x.role === "user") named = false;
+        else { if (named) quiet.add(i); named = true; }
+        continue;
+      }
+      if (x.type === "ctas" || x.type === "refine" || x.type === "skills" || x.type === "timeline") named = false;
+    }
+    return { groups, quiet };
   }, [thread]);
+  /* a live set of suggestions ends the thread: the offers above the
+     composer step aside, so only one set of next moves shows at a time */
+  const lastItem = thread[thread.length - 1];
+  const suggesting = !!lastItem && lastItem.type === "ctas" && !lastItem.picked;
   const headRunning = thread.some((x) => x.type === "head" && x.status === "running");
 
   /* ---- History: the panel's memory ----
@@ -1620,8 +1797,6 @@ export default function GraphView({
       canvas.height = r.height * devicePixelRatio;
       canvas.style.width = r.width + "px";
       canvas.style.height = r.height + "px";
-      /* the rail collapses on the stage's width, not the window's */
-      if (r.width > 0) setStageW(r.width);
       if (r.width > 0 && r.height > 0 && canvas.width > 0 && canvas.height > 0) {
         reportAtlasBoot(40);
       }
@@ -2002,6 +2177,7 @@ export default function GraphView({
   const fmtResult = (raw: string): string => {
     try {
       const r = JSON.parse(raw);
+      if (r.listed) return Number(r.tags).toLocaleString("en-GB") + " tags · " + Number(r.images).toLocaleString("en-GB") + " images";
       if (r.staged) return "staged · " + r.count;
       if (r.sorted) return r.sorted === "off" ? "grid dropped" : "grid re-formed";
       if (r.shown != null) return "field re-formed · " + r.shown;
@@ -2025,8 +2201,20 @@ export default function GraphView({
      follows until the conversation returns to the user nests beneath it.
      One head per stretch of work — a user interjection (Accept) closes the
      block and the next work opens a new one, so the chat order stays honest. */
-  function pushHead(what: string) {
-    setThread((it) => [...it, { type: "head", what, status: "running" }]);
+  function pushHead(what: string, plan?: string[]) {
+    setThread((it) => [...it, { type: "head", what, status: "running", at: Date.now(), ...(plan ? { plan } : {}) }]);
+  }
+  /* the steps the running head will take, once the agent has said */
+  function planHead(plan: string[]) {
+    setThread((it) => {
+      for (let k = it.length - 1; k >= 0; k--) {
+        const x = it[k];
+        if (x.type !== "head") continue;
+        if (x.status !== "running") break;
+        return it.map((y, j) => (j === k && y.type === "head" ? { ...y, plan } : y));
+      }
+      return it;
+    });
   }
   /* both walk back to the LAST head and touch it only while it still runs */
   function retitleHead(what: string) {
@@ -2046,7 +2234,7 @@ export default function GraphView({
         const x = it[k];
         if (x.type !== "head") continue;
         if (x.status !== "running") break;
-        return it.map((y, j) => (j === k && y.type === "head" ? { ...y, what, status: "done" as const } : y));
+        return it.map((y, j) => (j === k && y.type === "head" ? { ...y, what, status: "done" as const, end: Date.now() } : y));
       }
       return it;
     });
@@ -2061,10 +2249,10 @@ export default function GraphView({
     let index = -1;
     setThread((it) => {
       index = it.length;
-      return [...it, { type: "tool", tool, detail, result, status: "running" }];
+      return [...it, { type: "tool", tool, detail, result, status: "running", at: Date.now() }];
     });
     await new Promise((r) => setTimeout(r, holdMs));
-    setThread((it) => it.map((x, i) => (i === index && x.type === "tool" ? { ...x, status: "done" as const } : x)));
+    setThread((it) => it.map((x, i) => (i === index && x.type === "tool" ? { ...x, status: "done" as const, end: Date.now() } : x)));
     await new Promise((r) => setTimeout(r, 420)); // the check resolves before the next row
   }
 
@@ -2408,6 +2596,26 @@ export default function GraphView({
       return;
     }
 
+    /* the tag list by hand: the same view list_tags opens, over whatever is
+       on the field now, with no model in the loop */
+    if (key === "tags") {
+      const ids = fieldIds();
+      const byId = new Map(raw.nodes.map((n) => [n.id, n]));
+      const names = new Set<string>();
+      for (const id of ids) for (const t of byId.get(id)?.tags ?? []) names.add(t);
+      const f = (n: number) => n.toLocaleString("en-GB");
+      logLedger("curator", "opened the tag list · " + names.size + " tags");
+      setThread((t) => [...t, {
+        type: "msg", role: "assistant",
+        content: names.size
+          ? f(names.size) + " tags across the " + f(ids.length) + " images on the field, grouped by kind. Tap one to narrow the field to it."
+          : "None of the " + f(ids.length) + " images on the field carry tags yet.",
+        tags: { ids },
+      }]);
+      pushNext(["find", "filter", "sort"]);
+      return;
+    }
+
     /* the Curator's filter, driven from the conversation */
     if (key === "filter") {
       /* the categories first, in the order the Filters menu lists them, so
@@ -2592,7 +2800,9 @@ export default function GraphView({
       /* the odometer comes back advanced by whatever this turn pulled */
       if (d.continuation && typeof d.continuation === "object") continuationRef.current = d.continuation;
       let ltShown = false;
-      for (const t of (d.toolLog ?? []) as { tool: string; args: Record<string, unknown>; result: string }[]) {
+      const toolLog = (d.toolLog ?? []) as { tool: string; args: Record<string, unknown>; result: string }[];
+      if (toolLog.length) planHead(toolLog.map((t) => t.tool));
+      for (const t of toolLog) {
         /* the light table slides out AS the historian's row starts playing,
            so the finds are on the canvas while the work is still visible */
         if (!ltShown && t.tool === "search_outside" && d.candidates?.items?.length) {
@@ -2633,7 +2843,10 @@ export default function GraphView({
         logLedger("historian", "searched outside · " + d.candidates.items.length + " candidates");
       }
       closeHead("replied");
-      setThread((it) => [...it, { type: "msg", role: "assistant", content: d.reply }]);
+      /* list_tags: the list rides on the reply, under its one sentence */
+      const tags = d.tagList ? { ids: Array.isArray(d.tagList.ids) ? (d.tagList.ids as number[]) : null } : null;
+      setThread((it) => [...it, { type: "msg", role: "assistant", content: d.reply, ...(tags ? { tags } : {}) }]);
+      if (tags) logLedger("curator", "opened the tag list");
       if (d.candidates && Array.isArray(d.candidates.items) && d.candidates.items.length) {
         /* an outside search's follow-up is a REFINE surface, not generic
            chips: colour, light, period, kinds and platforms, plus the
@@ -2671,8 +2884,8 @@ export default function GraphView({
       } else if (Array.isArray(d.ids) && d.ids.length) {
         pushCtas([
           { key: "sort", label: "Sort these", sub: "curator" },
-          { key: "post-save", label: "File these as a folder", sub: "proposes" },
-          { key: "post-release", label: "Show everything again", sub: "release" },
+          { key: "post-save", label: "File these as a folder", sub: "media manager" },
+          { key: "post-release", label: "Show everything again", sub: "curator" },
         ]);
       } else if (!d.proposal) {
         pushNext(["find", "sort", "save"]);
@@ -2689,6 +2902,7 @@ export default function GraphView({
     const p = thread[index];
     if (!p || p.type !== "proposal" || p.status !== "pending") return;
     setThread((it) => it.map((x, i) => (i === index && x.type === "proposal" ? { ...x, status: "accepted" as const } : x)));
+    retireCtas();
     logLedger("you", "accepted “" + p.name + "”");
     try {
       const res = await fetch("/api/agent/apply", {
@@ -2713,7 +2927,8 @@ export default function GraphView({
       }));
       router.refresh();
       /* your Accept closed the last block; the filing opens a new one */
-      pushHead(d.created ? "filing the accepted folder" : "adding to the folder");
+      pushHead(d.created ? "filing the accepted folder" : "adding to the folder",
+        d.created ? ["create_collection", "add_to_collection"] : ["add_to_collection"]);
       /* "created" was narrated for every accept, including the ones that
          reused an existing folder and added nothing new — the row said a
          thing happened that did not. The apply route now says which. */
@@ -2733,6 +2948,7 @@ export default function GraphView({
   function rejectProposal(index: number) {
     const p = thread[index];
     if (p?.type === "proposal") logLedger("you", "rejected “" + p.name + "”");
+    retireCtas();
     setThread((it) => it.map((x, i) => (i === index && x.type === "proposal" ? { ...x, status: "rejected" as const } : x)));
     setThread((it) => [...it, { type: "msg", role: "assistant", content: "Left everything untouched." }]);
     pushNext(["find", "sort", "save"]);
@@ -3306,7 +3522,327 @@ export default function GraphView({
         </a>
         <ThemeToggle />
       </header>
-      <div className="work">
+      {/* The rail heads the work area and spans it; the inspector and the
+          stage share the row beneath (see .work--railed). */}
+      <div className="work work--railed">
+        <div className="graph-rail" ref={railRef}>
+          <button
+            className={"graph-rail__cat graph-filterbtn" + (filterTags.length > 0 ? " has-active" : "")}
+            onClick={() => { setFilterSheetOpen(true); setSheetOpen(false); }}
+          >
+            Filter
+            {filterTags.length > 0 && <span className="cat-count">{filterTags.length}</span>}
+          </button>
+          {/* The rail has two forms. Wide, it is thirteen chips. Narrow —
+              because a card is selected, or because the stage simply is
+              not wide enough — it is one FILTERS door onto a panel with
+              two rooms: the categories, and one category's terms.
+              .graph-catwrap is load-bearing, not decoration: the away
+              handler above tests .closest(".graph-catwrap"), so the panel
+              gets dismiss-on-outside-click for free, and the
+              graph-filter-trigger- id convention keeps Escape's refocus
+              working with no second listener. */}
+          {railCollapsed ? (
+            <>
+              {/* No vocabulary, no door. The wide rail gets this for
+                  free — it maps kinds, so an untagged archive simply
+                  shows no chips — but the collapsed rail renders ONE
+                  control and would have rendered it over nothing: a
+                  FILTERS button opening on an empty panel, which is
+                  the same void by another route. */}
+              {kinds.length > 0 && (
+              <span className="graph-catwrap graph-drillwrap" data-filter-kind="all">
+                <button
+                  type="button"
+                  id="graph-filter-trigger-all"
+                  className={
+                    "graph-rail__cat graph-drillbtn" +
+                    (openKind === "all" ? " is-open" : "") +
+                    (filterTags.length > 0 ? " has-active" : "")
+                  }
+                  onClick={() => setOpenKind(openKind === "all" ? null : "all")}
+                  aria-expanded={openKind === "all"}
+                  aria-controls="graph-filter-panel-all"
+                >
+                  Filters
+                  {engagedKinds > 0 && <span className="cat-count">{engagedKinds}</span>}
+                  {" "}<i>▾</i>
+                </button>
+                {openKind === "all" && (
+                  <div
+                    id="graph-filter-panel-all"
+                    className="graph-drop graph-drop--terms graph-drop--drill"
+                    role="group"
+                    aria-label="Filters"
+                  >
+                    {/* one window, two panes, one track. The frame never
+                        resizes — not between rooms, not between a
+                        four-term category and a two-hundred-term one —
+                        because a box that breathes slides Clear out from
+                        under the cursor mid-gesture. */}
+                    {/* The invariant, enforced where it can never rot: the viewport
+                        NEVER scrolls — rooms move only by the track's transform. Any
+                        scroll that sneaks in (a focus chase, find-in-page, a future
+                        focusable child) is undone in the same event. */}
+                    <div
+                      className="drill__viewport"
+                      onScroll={(e) => {
+                        if (e.currentTarget.scrollLeft !== 0) e.currentTarget.scrollLeft = 0;
+                        if (e.currentTarget.scrollTop !== 0) e.currentTarget.scrollTop = 0;
+                      }}
+                    >
+                      <div className={"drill__track" + (drillDeep ? " is-deep" : "")}>
+                        <div className="drill__pane" inert={drillDeep || undefined}>
+                          <div className="drill__bar">
+                            <span className="drill__here">Filters</span>
+                            {filterTags.length > 0 && <span className="cat-count">{filterTags.length}</span>}
+                          </div>
+                          {kinds.map((g) => {
+                            const selCount = g.items.filter((t) => filterTags.includes(t.name)).length;
+                            return (
+                              <button
+                                key={g.kind}
+                                type="button"
+                                className={"drill__cat" + (selCount > 0 ? " has-active" : "")}
+                                onClick={() => setDrillKind(g.kind)}
+                              >
+                                <span className="drill__kind">{KIND_LABEL[g.kind] ?? g.kind}</span>
+                                {selCount > 0 && <span className="cat-count">{selCount}</span>}
+                                <span className="drill__total">{g.items.length}</span>
+                                <IconCaret className="drill__chev" width={11} height={11} />
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="drill__pane" inert={!drillDeep || undefined}>
+                          {drillGroup && (() => {
+                            const selCount = drillGroup.items.filter((t) => filterTags.includes(t.name)).length;
+                            const visibleTerms = alphabetizeTerms(narrowTerms(drillGroup.items));
+                            return (
+                              <>
+                                <button type="button" className="drill__bar drill__back" onClick={() => setDrillKind(null)}>
+                                  <IconArrowLeft className="drill__arrow" width={13} height={13} />
+                                  <span className="drill__crumb">Filters</span>
+                                  <span className="drill__sep" aria-hidden>/</span>
+                                  <span className="drill__here">{KIND_LABEL[drillGroup.kind] ?? drillGroup.kind}</span>
+                                  {selCount > 0 && <span className="cat-count">{selCount}</span>}
+                                </button>
+                                {drillGroup.items.length > TERM_SEARCH_AT && (
+                                  <div className="drop-find">
+                                    {/* NO autoFocus. It fired while the track was still
+                                        traversing, and the browser answered by scrolling
+                                        the overflow:hidden viewport to chase the input —
+                                        scrollLeft 373 stacked on translateX(-378), both
+                                        panes off-screen, the room rendered as a void
+                                        (measured). The deliberate focus happens after the
+                                        traverse, with preventScroll, in the effect above. */}
+                                    <input
+                                      ref={drillFindRef}
+                                      value={termQ}
+                                      placeholder={"Search " + drillGroup.items.length + " " + (KIND_LABEL[drillGroup.kind] ?? drillGroup.kind).toLowerCase() + " terms..."}
+                                      onChange={(e) => setTermQ(e.target.value)}
+                                      aria-label={"Narrow the " + drillGroup.kind + " list"}
+                                    />
+                                    {termQ && <span className="drop-find__n" role="status" aria-live="polite">{visibleTerms.length} of {drillGroup.items.length}</span>}
+                                  </div>
+                                )}
+                                <div className="graph-drop__list">
+                                  {visibleTerms.length === 0 && (
+                                    <span className="drop-find__none">nothing matches &ldquo;{termQ}&rdquo;</span>
+                                  )}
+                                  {visibleTerms.map((t) => (
+                                    <FilterCheckboxRow
+                                      key={t.id}
+                                      term={t}
+                                      checked={filterTags.includes(t.name)}
+                                      onToggle={toggleFilterTag}
+                                    />
+                                  ))}
+                                </div>
+                              </>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="drill__foot">
+                      <span className="mono-xs">
+                        {filterTags.length > 0
+                          ? filterTags.length + (filterTags.length === 1 ? " term" : " terms · any per category, every category")
+                          : "no filters · all media showing"}
+                      </span>
+                      {filterTags.length > 0 && (
+                        <button className="graph-rail__clear" onClick={() => setFilterTags([])} title="Remove all selected keyterms">
+                          Clear<span className="cat-count">{filterTags.length}</span>
+                        </button>
+                      )}
+                    </div>
+                    <span className="u-visually-hidden" role="status" aria-live="polite">
+                      {drillGroup
+                        ? (KIND_LABEL[drillGroup.kind] ?? drillGroup.kind) + " filters, " + drillGroup.items.length + " terms"
+                        : "All filter categories, " + kinds.length}
+                    </span>
+                  </div>
+                )}
+              </span>
+              )}
+              {/* Clear stays ON the rail as well as in the panel: removing
+                  everything should never require opening anything. */}
+              {filterTags.length > 0 && (
+                <button
+                  className="graph-rail__clear"
+                  onClick={() => setFilterTags([])}
+                  title="Remove all selected keyterms"
+                >
+                  Clear<span className="cat-count">{filterTags.length}</span>
+                </button>
+              )}
+            </>
+          ) : (
+          <div className="graph-rail__cats">
+            {kinds.map((g) => {
+              const selCount = g.items.filter((t) => filterTags.includes(t.name)).length;
+              const visibleTerms = alphabetizeTerms(narrowTerms(g.items));
+              const filterPanelId = "graph-filter-panel-" + g.kind;
+              return (
+                <span key={g.kind} className="graph-catwrap" data-filter-kind={g.kind}>
+                  <button
+                    type="button"
+                    id={"graph-filter-trigger-" + g.kind}
+                    className={
+                      "graph-rail__cat" +
+                      (openKind === g.kind ? " is-open" : "") +
+                      (selCount > 0 ? " has-active" : "")
+                    }
+                    onClick={() => setOpenKind(openKind === g.kind ? null : g.kind)}
+                    aria-expanded={openKind === g.kind}
+                    aria-controls={filterPanelId}
+                  >
+                    {KIND_LABEL[g.kind] ?? g.kind}
+                    {selCount > 0 && <span className="cat-count">{selCount}</span>}
+                    {" "}<i>▾</i>
+                  </button>
+                  {openKind === g.kind && (
+                    <div
+                      id={filterPanelId}
+                      className="graph-drop graph-drop--terms"
+                      role="group"
+                      aria-label={(KIND_LABEL[g.kind] ?? g.kind) + " filters"}
+                    >
+                      {g.items.length > TERM_SEARCH_AT && (
+                        <div className="drop-find">
+                          <input
+                            autoFocus
+                            value={termQ}
+                            placeholder={"Search " + g.items.length + " " + (KIND_LABEL[g.kind] ?? g.kind).toLowerCase() + " terms..."}
+                            onChange={(e) => setTermQ(e.target.value)}
+                            aria-label={"Narrow the " + g.kind + " list"}
+                          />
+                          {termQ && <span className="drop-find__n" role="status" aria-live="polite">{visibleTerms.length} of {g.items.length}</span>}
+                        </div>
+                      )}
+                      <div className="graph-drop__list">
+                        {visibleTerms.length === 0 && (
+                          <span className="drop-find__none">nothing matches &ldquo;{termQ}&rdquo;</span>
+                        )}
+                        {visibleTerms.map((t) => (
+                          <FilterCheckboxRow
+                            key={t.id}
+                            term={t}
+                            checked={filterTags.includes(t.name)}
+                            onToggle={toggleFilterTag}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </span>
+              );
+            })}
+            {filterTags.length > 0 && (
+              <button
+                className="graph-rail__clear"
+                onClick={() => setFilterTags([])}
+                title="Remove all selected keyterms"
+              >
+                Clear<span className="cat-count">{filterTags.length}</span>
+              </button>
+            )}
+          </div>
+          )}
+          <span className="graph-catwrap graph-tunewrap">
+            <button
+              type="button"
+              id="graph-filter-trigger-tune"
+              className={"graph-rail__cat" + (openKind === "tune" ? " is-open" : "")}
+              onClick={() => setOpenKind(openKind === "tune" ? null : "tune")}
+              aria-expanded={openKind === "tune"}
+              aria-controls="graph-filter-panel-tune"
+            >
+              Settings <i>▾</i>
+            </button>
+            {openKind === "tune" && (
+              <div id="graph-filter-panel-tune" className="graph-drop graph-drop--tune">{tuneControls}</div>
+            )}
+          </span>
+          <span className="graph-catwrap graph-helpwrap">
+            <button
+              type="button"
+              id="graph-filter-trigger-help"
+              className={"graph-rail__cat" + (openKind === "help" ? " is-open" : "")}
+              onClick={() => setOpenKind(openKind === "help" ? null : "help")}
+              aria-label="How the field works"
+              title="How the field works"
+              aria-expanded={openKind === "help"}
+              aria-controls="graph-filter-panel-help"
+            >
+              <i className="info-i" aria-hidden />
+            </button>
+            {openKind === "help" && (
+              <div id="graph-filter-panel-help" className="graph-drop graph-drop--help">
+                <div className="help-row">
+                  <svg viewBox="0 0 16 16" aria-hidden><path d="M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2" /></svg>
+                  <span className="mono-xs">pan to spawn more of the field</span>
+                </div>
+                <div className="help-row">
+                  <svg viewBox="0 0 16 16" aria-hidden><circle cx="3.2" cy="8" r="1.8" /><path d="M5 8h6.5M11.5 8 9.5 6M11.5 8l-2 2" /></svg>
+                  <span className="mono-xs">drag a port onto a card to connect</span>
+                </div>
+                <div className="help-row">
+                  <svg viewBox="0 0 16 16" aria-hidden><path d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4Z" /><circle cx="8" cy="8" r="1.7" /></svg>
+                  <span className="mono-xs">hover a wire to see what it means</span>
+                </div>
+                <div className="help-row">
+                  <svg viewBox="0 0 16 16" aria-hidden><rect x="1.5" y="3.5" width="5.6" height="9" rx="1" /><rect x="8.9" y="3.5" width="5.6" height="9" rx="1" /></svg>
+                  <span className="mono-xs">click a wire for a diptych</span>
+                </div>
+                <div className="help-row">
+                  <svg viewBox="0 0 16 16" aria-hidden><path d="M1.5 8h4.5M10 8h4.5M8.9 5.9l-1.8 4.2" /></svg>
+                  <span className="mono-xs">right-click a wire to disconnect</span>
+                </div>
+                <div className="help-row">
+                  <svg viewBox="0 0 16 16" aria-hidden><path d="M1.5 8s2.4-4 6.5-4c1.2 0 2.3.35 3.2.85M14.5 8s-2.4 4-6.5 4c-1.2 0-2.3-.35-3.2-.85M2.5 13.5l11-11" /></svg>
+                  <span className="mono-xs">hide connections under tune</span>
+                </div>
+              </div>
+            )}
+          </span>
+          <div className="graph-rail__spacer" />
+          <div className={"viewswitch" + (panel === "search" ? " is-search" : "")} role="group" aria-label="Mode">
+            {/* Switching mode shows a different panel. That is ALL it does.
+                Search used to call clearPrompt() on the way in, which threw away the
+                conversation, the ids the agent had put on the field, the colour grid and the
+                undo history: a whole session, discarded by a control that looks like a tab.
+                Nothing needed it. effectiveQ below already ignores the query outside search
+                mode, so a stale query cannot silently intersect the agent's results, and the
+                input says "Search the field" because that is what it does: it narrows what
+                is showing rather than starting again. Clear, in the conversation's own head,
+                is the one door that empties it. */}
+            <button className={panel === "prompt" ? "is-active" : ""} onClick={() => { setPanel("prompt"); setSheetOpen(true); }}>Prompt</button>
+            <button className={panel === "search" ? "is-active" : ""} onClick={() => { setPanel("search"); setSheetOpen(true); }}>Search</button>
+          </div>
+        </div>
+
         {selected !== null && (
           <div className="inspector-shell">
             <Inspector
@@ -3326,6 +3862,7 @@ export default function GraphView({
               } : null}
               onRowPatch={() => {}}
               onRemoved={() => loadGraph().catch(() => {})}
+              readOnly={readOnly}
             />
           </div>
         )}
@@ -3360,324 +3897,6 @@ export default function GraphView({
               onContextMenu={disconnectEdge}
             />
             <div className="graph-top">
-              <div className="graph-rail">
-                <button
-                  className={"graph-rail__cat graph-filterbtn" + (filterTags.length > 0 ? " has-active" : "")}
-                  onClick={() => { setFilterSheetOpen(true); setSheetOpen(false); }}
-                >
-                  Filter
-                  {filterTags.length > 0 && <span className="cat-count">{filterTags.length}</span>}
-                </button>
-                {/* The rail has two forms. Wide, it is thirteen chips. Narrow —
-                    because a card is selected, or because the stage simply is
-                    not wide enough — it is one FILTERS door onto a panel with
-                    two rooms: the categories, and one category's terms.
-                    .graph-catwrap is load-bearing, not decoration: the away
-                    handler above tests .closest(".graph-catwrap"), so the panel
-                    gets dismiss-on-outside-click for free, and the
-                    graph-filter-trigger- id convention keeps Escape's refocus
-                    working with no second listener. */}
-                {railCollapsed ? (
-                  <>
-                    {/* No vocabulary, no door. The wide rail gets this for
-                        free — it maps kinds, so an untagged archive simply
-                        shows no chips — but the collapsed rail renders ONE
-                        control and would have rendered it over nothing: a
-                        FILTERS button opening on an empty panel, which is
-                        the same void by another route. */}
-                    {kinds.length > 0 && (
-                    <span className="graph-catwrap graph-drillwrap" data-filter-kind="all">
-                      <button
-                        type="button"
-                        id="graph-filter-trigger-all"
-                        className={
-                          "graph-rail__cat graph-drillbtn" +
-                          (openKind === "all" ? " is-open" : "") +
-                          (filterTags.length > 0 ? " has-active" : "")
-                        }
-                        onClick={() => setOpenKind(openKind === "all" ? null : "all")}
-                        aria-expanded={openKind === "all"}
-                        aria-controls="graph-filter-panel-all"
-                      >
-                        Filters
-                        {engagedKinds > 0 && <span className="cat-count">{engagedKinds}</span>}
-                        {" "}<i>▾</i>
-                      </button>
-                      {openKind === "all" && (
-                        <div
-                          id="graph-filter-panel-all"
-                          className="graph-drop graph-drop--terms graph-drop--drill"
-                          role="group"
-                          aria-label="Filters"
-                        >
-                          {/* one window, two panes, one track. The frame never
-                              resizes — not between rooms, not between a
-                              four-term category and a two-hundred-term one —
-                              because a box that breathes slides Clear out from
-                              under the cursor mid-gesture. */}
-                          {/* The invariant, enforced where it can never rot: the viewport
-                              NEVER scrolls — rooms move only by the track's transform. Any
-                              scroll that sneaks in (a focus chase, find-in-page, a future
-                              focusable child) is undone in the same event. */}
-                          <div
-                            className="drill__viewport"
-                            onScroll={(e) => {
-                              if (e.currentTarget.scrollLeft !== 0) e.currentTarget.scrollLeft = 0;
-                              if (e.currentTarget.scrollTop !== 0) e.currentTarget.scrollTop = 0;
-                            }}
-                          >
-                            <div className={"drill__track" + (drillDeep ? " is-deep" : "")}>
-                              <div className="drill__pane" inert={drillDeep || undefined}>
-                                <div className="drill__bar">
-                                  <span className="drill__here">Filters</span>
-                                  {filterTags.length > 0 && <span className="cat-count">{filterTags.length}</span>}
-                                </div>
-                                {kinds.map((g) => {
-                                  const selCount = g.items.filter((t) => filterTags.includes(t.name)).length;
-                                  return (
-                                    <button
-                                      key={g.kind}
-                                      type="button"
-                                      className={"drill__cat" + (selCount > 0 ? " has-active" : "")}
-                                      onClick={() => setDrillKind(g.kind)}
-                                    >
-                                      <span className="drill__kind">{KIND_LABEL[g.kind] ?? g.kind}</span>
-                                      {selCount > 0 && <span className="cat-count">{selCount}</span>}
-                                      <span className="drill__total">{g.items.length}</span>
-                                      <IconCaret className="drill__chev" width={11} height={11} />
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                              <div className="drill__pane" inert={!drillDeep || undefined}>
-                                {drillGroup && (() => {
-                                  const selCount = drillGroup.items.filter((t) => filterTags.includes(t.name)).length;
-                                  const visibleTerms = alphabetizeTerms(narrowTerms(drillGroup.items));
-                                  return (
-                                    <>
-                                      <button type="button" className="drill__bar drill__back" onClick={() => setDrillKind(null)}>
-                                        <IconArrowLeft className="drill__arrow" width={13} height={13} />
-                                        <span className="drill__crumb">Filters</span>
-                                        <span className="drill__sep" aria-hidden>/</span>
-                                        <span className="drill__here">{KIND_LABEL[drillGroup.kind] ?? drillGroup.kind}</span>
-                                        {selCount > 0 && <span className="cat-count">{selCount}</span>}
-                                      </button>
-                                      {drillGroup.items.length > TERM_SEARCH_AT && (
-                                        <div className="drop-find">
-                                          {/* NO autoFocus. It fired while the track was still
-                                              traversing, and the browser answered by scrolling
-                                              the overflow:hidden viewport to chase the input —
-                                              scrollLeft 373 stacked on translateX(-378), both
-                                              panes off-screen, the room rendered as a void
-                                              (measured). The deliberate focus happens after the
-                                              traverse, with preventScroll, in the effect above. */}
-                                          <input
-                                            ref={drillFindRef}
-                                            value={termQ}
-                                            placeholder={"Search " + drillGroup.items.length + " " + (KIND_LABEL[drillGroup.kind] ?? drillGroup.kind).toLowerCase() + " terms..."}
-                                            onChange={(e) => setTermQ(e.target.value)}
-                                            aria-label={"Narrow the " + drillGroup.kind + " list"}
-                                          />
-                                          {termQ && <span className="drop-find__n" role="status" aria-live="polite">{visibleTerms.length} of {drillGroup.items.length}</span>}
-                                        </div>
-                                      )}
-                                      <div className="graph-drop__list">
-                                        {visibleTerms.length === 0 && (
-                                          <span className="drop-find__none">nothing matches &ldquo;{termQ}&rdquo;</span>
-                                        )}
-                                        {visibleTerms.map((t) => (
-                                          <FilterCheckboxRow
-                                            key={t.id}
-                                            term={t}
-                                            checked={filterTags.includes(t.name)}
-                                            onToggle={toggleFilterTag}
-                                          />
-                                        ))}
-                                      </div>
-                                    </>
-                                  );
-                                })()}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="drill__foot">
-                            <span className="mono-xs">
-                              {filterTags.length > 0
-                                ? filterTags.length + (filterTags.length === 1 ? " term" : " terms · any per category, every category")
-                                : "no filters · all media showing"}
-                            </span>
-                            {filterTags.length > 0 && (
-                              <button className="graph-rail__clear" onClick={() => setFilterTags([])} title="Remove all selected keyterms">
-                                Clear<span className="cat-count">{filterTags.length}</span>
-                              </button>
-                            )}
-                          </div>
-                          <span className="u-visually-hidden" role="status" aria-live="polite">
-                            {drillGroup
-                              ? (KIND_LABEL[drillGroup.kind] ?? drillGroup.kind) + " filters, " + drillGroup.items.length + " terms"
-                              : "All filter categories, " + kinds.length}
-                          </span>
-                        </div>
-                      )}
-                    </span>
-                    )}
-                    {/* Clear stays ON the rail as well as in the panel: removing
-                        everything should never require opening anything. */}
-                    {filterTags.length > 0 && (
-                      <button
-                        className="graph-rail__clear"
-                        onClick={() => setFilterTags([])}
-                        title="Remove all selected keyterms"
-                      >
-                        Clear<span className="cat-count">{filterTags.length}</span>
-                      </button>
-                    )}
-                  </>
-                ) : (
-                <div className="graph-rail__cats">
-                  {kinds.map((g) => {
-                    const selCount = g.items.filter((t) => filterTags.includes(t.name)).length;
-                    const visibleTerms = alphabetizeTerms(narrowTerms(g.items));
-                    const filterPanelId = "graph-filter-panel-" + g.kind;
-                    return (
-                      <span key={g.kind} className="graph-catwrap" data-filter-kind={g.kind}>
-                        <button
-                          type="button"
-                          id={"graph-filter-trigger-" + g.kind}
-                          className={
-                            "graph-rail__cat" +
-                            (openKind === g.kind ? " is-open" : "") +
-                            (selCount > 0 ? " has-active" : "")
-                          }
-                          onClick={() => setOpenKind(openKind === g.kind ? null : g.kind)}
-                          aria-expanded={openKind === g.kind}
-                          aria-controls={filterPanelId}
-                        >
-                          {KIND_LABEL[g.kind] ?? g.kind}
-                          {selCount > 0 && <span className="cat-count">{selCount}</span>}
-                          {" "}<i>▾</i>
-                        </button>
-                        {openKind === g.kind && (
-                          <div
-                            id={filterPanelId}
-                            className="graph-drop graph-drop--terms"
-                            role="group"
-                            aria-label={(KIND_LABEL[g.kind] ?? g.kind) + " filters"}
-                          >
-                            {g.items.length > TERM_SEARCH_AT && (
-                              <div className="drop-find">
-                                <input
-                                  autoFocus
-                                  value={termQ}
-                                  placeholder={"Search " + g.items.length + " " + (KIND_LABEL[g.kind] ?? g.kind).toLowerCase() + " terms..."}
-                                  onChange={(e) => setTermQ(e.target.value)}
-                                  aria-label={"Narrow the " + g.kind + " list"}
-                                />
-                                {termQ && <span className="drop-find__n" role="status" aria-live="polite">{visibleTerms.length} of {g.items.length}</span>}
-                              </div>
-                            )}
-                            <div className="graph-drop__list">
-                              {visibleTerms.length === 0 && (
-                                <span className="drop-find__none">nothing matches &ldquo;{termQ}&rdquo;</span>
-                              )}
-                              {visibleTerms.map((t) => (
-                                <FilterCheckboxRow
-                                  key={t.id}
-                                  term={t}
-                                  checked={filterTags.includes(t.name)}
-                                  onToggle={toggleFilterTag}
-                                />
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </span>
-                    );
-                  })}
-                  {filterTags.length > 0 && (
-                    <button
-                      className="graph-rail__clear"
-                      onClick={() => setFilterTags([])}
-                      title="Remove all selected keyterms"
-                    >
-                      Clear<span className="cat-count">{filterTags.length}</span>
-                    </button>
-                  )}
-                </div>
-                )}
-                <span className="graph-catwrap graph-tunewrap">
-                  <button
-                    type="button"
-                    id="graph-filter-trigger-tune"
-                    className={"graph-rail__cat" + (openKind === "tune" ? " is-open" : "")}
-                    onClick={() => setOpenKind(openKind === "tune" ? null : "tune")}
-                    aria-expanded={openKind === "tune"}
-                    aria-controls="graph-filter-panel-tune"
-                  >
-                    Settings <i>▾</i>
-                  </button>
-                  {openKind === "tune" && (
-                    <div id="graph-filter-panel-tune" className="graph-drop graph-drop--tune">{tuneControls}</div>
-                  )}
-                </span>
-                <span className="graph-catwrap graph-helpwrap">
-                  <button
-                    type="button"
-                    id="graph-filter-trigger-help"
-                    className={"graph-rail__cat" + (openKind === "help" ? " is-open" : "")}
-                    onClick={() => setOpenKind(openKind === "help" ? null : "help")}
-                    aria-label="How the field works"
-                    title="How the field works"
-                    aria-expanded={openKind === "help"}
-                    aria-controls="graph-filter-panel-help"
-                  >
-                    <i className="info-i" aria-hidden />
-                  </button>
-                  {openKind === "help" && (
-                    <div id="graph-filter-panel-help" className="graph-drop graph-drop--help">
-                      <div className="help-row">
-                        <svg viewBox="0 0 16 16" aria-hidden><path d="M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2" /></svg>
-                        <span className="mono-xs">pan to spawn more of the field</span>
-                      </div>
-                      <div className="help-row">
-                        <svg viewBox="0 0 16 16" aria-hidden><circle cx="3.2" cy="8" r="1.8" /><path d="M5 8h6.5M11.5 8 9.5 6M11.5 8l-2 2" /></svg>
-                        <span className="mono-xs">drag a port onto a card to connect</span>
-                      </div>
-                      <div className="help-row">
-                        <svg viewBox="0 0 16 16" aria-hidden><path d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4Z" /><circle cx="8" cy="8" r="1.7" /></svg>
-                        <span className="mono-xs">hover a wire to see what it means</span>
-                      </div>
-                      <div className="help-row">
-                        <svg viewBox="0 0 16 16" aria-hidden><rect x="1.5" y="3.5" width="5.6" height="9" rx="1" /><rect x="8.9" y="3.5" width="5.6" height="9" rx="1" /></svg>
-                        <span className="mono-xs">click a wire for a diptych</span>
-                      </div>
-                      <div className="help-row">
-                        <svg viewBox="0 0 16 16" aria-hidden><path d="M1.5 8h4.5M10 8h4.5M8.9 5.9l-1.8 4.2" /></svg>
-                        <span className="mono-xs">right-click a wire to disconnect</span>
-                      </div>
-                      <div className="help-row">
-                        <svg viewBox="0 0 16 16" aria-hidden><path d="M1.5 8s2.4-4 6.5-4c1.2 0 2.3.35 3.2.85M14.5 8s-2.4 4-6.5 4c-1.2 0-2.3-.35-3.2-.85M2.5 13.5l11-11" /></svg>
-                        <span className="mono-xs">hide connections under tune</span>
-                      </div>
-                    </div>
-                  )}
-                </span>
-                <div className="graph-rail__spacer" />
-                <div className={"viewswitch" + (panel === "search" ? " is-search" : "")} role="group" aria-label="Mode">
-                  {/* Switching mode shows a different panel. That is ALL it does.
-                      Search used to call clearPrompt() on the way in, which threw away the
-                      conversation, the ids the agent had put on the field, the colour grid and the
-                      undo history: a whole session, discarded by a control that looks like a tab.
-                      Nothing needed it. effectiveQ below already ignores the query outside search
-                      mode, so a stale query cannot silently intersect the agent's results, and the
-                      input says "Search the field" because that is what it does: it narrows what
-                      is showing rather than starting again. Clear, in the conversation's own head,
-                      is the one door that empties it. */}
-                  <button className={panel === "prompt" ? "is-active" : ""} onClick={() => { setPanel("prompt"); setSheetOpen(true); }}>Prompt</button>
-                  <button className={panel === "search" ? "is-active" : ""} onClick={() => { setPanel("search"); setSheetOpen(true); }}>Search</button>
-                </div>
-              </div>
-
               {/* mobile: the whole filter section as a bottom drawer */}
               <div className={"graph-below graph-filtersheet" + (filterSheetOpen ? " is-open" : "")} aria-label="Filters">
                 <div
@@ -3955,24 +4174,40 @@ export default function GraphView({
                         }
                         return -1;
                       })();
-                      const nested = nestedFlags[i] ? " is-nested" : "";
-                      if (m.type === "head") {
-                        /* the ident exists only while Atlas works: once the
-                           turn completes it leaves entirely and the words
-                           stand alone — "ATLAS · replied", nothing greyed */
+                      if (m.type === "head" || m.type === "tool") {
+                        /* a turn's head and its tool rows are one task card,
+                           drawn where the turn starts; the rest draw nothing */
+                        const g = turnView.groups.get(i);
+                        if (!g) return null;
                         return (
-                          <div key={i} className="agent-turnhead">
-                            {m.status === "running" && <ToolCheck running size={15} />}
-                            <span className="agent-turnhead__who">atlas</span>
-                            <span className="agent-turnhead__what">· {m.what}</span>
-                          </div>
+                          <TaskTurn
+                            key={i}
+                            head={g.head === null ? null : (thread[g.head] as HeadItem)}
+                            tools={g.tools.map((k) => thread[k] as ToolItem)}
+                          />
                         );
                       }
                       if (m.type === "msg") {
                         return (
-                          <div key={i} className={"chat-msg " + (m.role === "user" ? "is-user" : "is-ai" + nested)}>
-                            <span className="mono-xs">{m.role === "user" ? "you" : "atlas"}</span>
+                          <div key={i} className={"chat-msg " + (m.role === "user" ? "is-user" : "is-ai")}>
+                            {!turnView.quiet.has(i) && <span className="mono-xs">{m.role === "user" ? "you" : "atlas"}</span>}
                             <p>{m.content}</p>
+                            {m.tags && (
+                              <TagList
+                                ids={m.tags.ids}
+                                nodes={raw.nodes}
+                                terms={keyterms}
+                                order={KIND_ORDER}
+                                label={KIND_LABEL}
+                                picked={filterTags}
+                                onPick={(name) => setFilterTags((f) => (f.includes(name) ? f.filter((x) => x !== name) : [...f, name]))}
+                                onClear={() => setFilterTags([])}
+                                onOpen={(id) => {
+                                  setTrail((t) => (selected !== null && selected !== id ? [...t, selected] : t));
+                                  setSelected(id);
+                                }}
+                              />
+                            )}
                             {m.role === "assistant" && (
                               <div className="msg-acts">
                                 {i === lastAi && steps > 0 && (
@@ -3982,7 +4217,7 @@ export default function GraphView({
                                     title="Undo this exchange"
                                     aria-label="Undo this exchange"
                                   >
-                                    <IconUndo width={13} height={13} />
+                                    <IconUndo width={16} height={16} />
                                   </button>
                                 )}
                                 <button
@@ -3990,41 +4225,27 @@ export default function GraphView({
                                   title="Copy this reply"
                                   aria-label="Copy this reply"
                                 >
-                                  {copied === i ? <IconCheck width={13} height={13} /> : <IconCopy width={13} height={13} />}
+                                  {copied === i ? <IconCheck width={16} height={16} /> : <IconCopy width={16} height={16} />}
                                 </button>
                               </div>
                             )}
                           </div>
                         );
                       }
-                      if (m.type === "tool") {
-                        /* the row says WHO is at work and WHAT the work is;
-                           the call itself survives on hover and in the ledger */
-                        const meta = TOOL_META[m.tool];
-                        return (
-                          <div
-                            key={i}
-                            className={"agent-tool" + (m.status === "running" ? " is-running" : "") + nested}
-                            title={m.tool + (m.detail ? "(" + m.detail + ")" : "()")}
-                          >
-                            <ToolCheck running={m.status === "running"} mode={meta?.mode} />
-                            <span className="agent-tool__label">
-                              {meta && <i className="agent-tool__who">{meta.who}</i>}
-                              <b>{meta ? meta.task : m.tool}</b>
-                              {!meta && (m.detail ? "(" + m.detail + ")" : "()")}
-                            </span>
-                            <span className="agent-tool__res">{m.status === "running" ? "working…" : m.result}</span>
-                          </div>
-                        );
-                      }
                       if (m.type === "ctas") {
+                        /* only the live set draws. A choice once made is said
+                           by your own bubble below it, and a set passed over
+                           is spent; neither stays on as a dimmed row. A set
+                           of one-line asks takes the round form; choices
+                           with a line of detail stay cards. */
+                        if (m.picked) return null;
+                        const pills = m.options.every((o) => !o.sub || ARCH_NAMES.has(o.sub));
                         return (
-                          <div key={i} className={"agent-ctas" + (m.picked ? " is-done" : "")}>
+                          <div key={i} className={"agent-ctas" + (pills ? " agent-ctas--pills" : "")}>
                             {m.options.map((o) => (
                               <button
                                 key={o.key}
-                                className={"agent-cta" + (m.picked === o.key ? " is-picked" : "")}
-                                disabled={!!m.picked}
+                                className={"agent-cta" + (pills ? " agent-cta--pill" : "")}
                                 onClick={() => onCta(i, o.key, o.label)}
                               >
                                 <CtaFace opt={o} />
@@ -4087,7 +4308,7 @@ export default function GraphView({
                       }
                       if (m.type === "outcome") {
                         return (
-                          <div key={i} className={"agent-out" + nested}>
+                          <div key={i} className="agent-out">
                             {m.rows.map((r, j) => (
                               <div key={j} className="agent-out__row">
                                 <OutIcon kind={r.icon} />
@@ -4116,7 +4337,7 @@ export default function GraphView({
                            panel's right; the thread keeps a one-line trace
                            that can put them back on it */
                         return (
-                          <div key={i} className={"agent-cands agent-cands--line" + nested}>
+                          <div key={i} className="agent-cands agent-cands--line">
                             <div className="agent-cands__t">
                               from outside · “{m.query}” · {m.items.length} candidate{m.items.length === 1 ? "" : "s"},{" "}
                               {m.items.filter((c) => c.keepable).length} keepable
@@ -4131,7 +4352,7 @@ export default function GraphView({
                         );
                       }
                       return (
-                        <div key={i} className={"agent-prop" + (m.status !== "pending" ? " is-" + m.status : "") + nested}>
+                        <div key={i} className={"agent-prop" + (m.status !== "pending" ? " is-" + m.status : "")}>
                           <div className="agent-prop__t">proposal &middot; {
                             m.status === "pending" ? "needs you"
                             : m.status === "superseded" ? "replaced"
@@ -4155,14 +4376,15 @@ export default function GraphView({
                         </div>
                       );
                     })}
-                    {/* the turn's head narrates a prompt turn; this line only
-                        stands in when no head is running (image matching,
-                        scripted flows) */}
+                    {/* a prompt turn's card says what Atlas is doing; this
+                        line only stands in when no head is running (image
+                        matching, scripted flows), in the card's own voice */}
                     {(promptBusy || simBusy) && !headRunning && (
                       <div className="chat-msg is-ai">
                         <span className="mono-xs">atlas</span>
-                        <p style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                          <GlyphLoader size={15} working /> {simBusy ? "matching the image" : "sifting the archive"}
+                        <p className="agent-think">
+                          <GlyphLoader size={15} working />
+                          <span className="agent-shim">{simBusy ? "matching the image" : "sifting the archive"}…</span>
                         </p>
                       </div>
                     )}
@@ -4189,13 +4411,19 @@ export default function GraphView({
                         the composer's presets and stay for every turn. */}
                     {/* the intro's last stage: Atlas thinks, speaks, and then
                         its offers arrive, staggered */}
+                    {/* they step aside while the thread itself ends in a live
+                        set of suggestions: one set of next moves at a time */}
                     {(boot >= 2 || thread.length > 0) && (
-                      <OfferStrip
-                        opts={readOnly ? READ_ONLY_CTAS : HOME_CTAS}
-                        reveal={thread.length === 0}
-                        busy={promptBusy}
-                        onPick={(o) => void dispatchCta(o.key, o.label)}
-                      />
+                      <div className={"agent-offers-slot" + (suggesting ? " is-away" : "")} inert={suggesting}>
+                        <div className="agent-offers-slot__in">
+                          <OfferStrip
+                            opts={readOnly ? READ_ONLY_CTAS : HOME_CTAS}
+                            reveal={thread.length === 0}
+                            busy={promptBusy}
+                            onPick={(o) => void dispatchCta(o.key, o.label)}
+                          />
+                        </div>
+                      </div>
                     )}
                     <form className="graph-ci" onSubmit={(e) => { e.preventDefault(); sendPrompt(); }}>
                       <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPickFile} />

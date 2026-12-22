@@ -126,6 +126,18 @@
 .tag-pill.is-ai { border-style: dashed; }
 .tag-pill button { border: 0; background: none; padding: 0; cursor: pointer; color: var(--text-muted); display: grid; place-items: center; }
 .tag-pill button:hover { color: #dc2626; }
+/* Read-only tags describe the image: nothing to press, so no hand and no
+   hover wash (ctas.css leaves .is-static out of its list). */
+.tag-pill.is-static { cursor: default; }
+.tag-pill--input { width: 104px; cursor: text; background: transparent; }
+.tag-pill--input::placeholder { color: var(--text-muted); }
+
+/* A section label with its own small action at the far end, on one line:
+   the label keeps its place, the action (Edit, Done) never pushes it. */
+.insp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: 26px; }
+.insp-edit { padding: 6px 10px 5px; }
+.insp-edit[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.insp-edit[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--accent) 86%, var(--surface)); color: var(--on-accent); }
 
 .flag-row { display: flex; gap: 6px; }
 .flag-row .btn { flex: 1; }
@@ -245,6 +257,20 @@
 }
 .graph-top > * { pointer-events: auto; }
 .graph-rail__spacer { flex: 1; pointer-events: none; }
+
+/* The Network view's work area: the filter rail is a row of its own across
+   the top, and the inspector and the stage share the row beneath it. A
+   selection opens the inspector UNDER the rail, so the rail never moves.
+   With nothing selected the first column is empty and takes no width. */
+.work--railed {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+/* min-width 0: the chips' natural width must not widen the auto column */
+.work--railed > .graph-rail { grid-column: 1 / -1; grid-row: 1; min-width: 0; z-index: 9; }
+.work--railed > .inspector-shell { grid-column: 1; grid-row: 2; min-height: 0; }
+.work--railed > .pane { grid-column: 2; grid-row: 2; min-height: 0; }
 
 .graph-rail {
   display: flex; align-items: center; gap: var(--space-1);
@@ -1613,41 +1639,78 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   line-height: 1.65; max-width: 76ch;
 }
 
-/* ---- the agent's presence in the thread: tool rows + staged proposals ----
-   Treatment I (presence sandbox): ATLAS speaks from inside the thread as a
-   turn head, its subagents' work nests beneath the name — each row led by
-   the lens's own ident, resolving into the pixel check — and the reply
-   closes the block. */
-.agent-turnhead {
-  display: flex; align-items: center; gap: 9px;
-  font-family: var(--font-mono); letter-spacing: 0.03em;
-  animation: content-in 200ms var(--motion-ease) both;
+/* ---- the agent's presence in the thread: a turn's task card ----
+   Treatment C (turns sandbox). A turn's work is ONE outlined card under one
+   ATLAS. Closed, its line says what is happening now: the lens at work, the
+   task, how far through the plan, and a hairline of progress along its
+   foot. Done, the same line is the receipt: who worked, how many steps, how
+   long. The chevron opens every step on one rail, each led by its lens's
+   ident: done with its result, running, still to come. The box is the old
+   subtask row's: a hairline at 70%, the surface at 60%. Opening and folding
+   need no transition of their own: the thread's slot glide already eases
+   any change in a turn's height. */
+.agent-turn { display: flex; flex-direction: column; gap: 6px; animation: content-in 200ms var(--motion-ease) both; }
+.agent-turn > .mono-xs { display: block; }
+/* before the agent has answered, a turn is one thinking line */
+.agent-think { display: flex; align-items: center; gap: 9px; margin: 0; font-size: var(--font-body-sm); }
+/* live words shimmer, so a line that is working reads as working */
+.agent-shim {
+  background: linear-gradient(90deg, var(--text-muted) 0%, var(--text-muted) 40%, var(--text-primary) 50%, var(--text-muted) 60%, var(--text-muted) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: agent-shim 1.8s linear infinite;
 }
-.agent-turnhead__who { font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-primary); }
-.agent-turnhead__what { font-size: 10.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* everything inside the turn hangs under the ATLAS name */
-.is-nested { margin-left: 26px; }
-/* the head names the speaker; the nested reply need not repeat it */
-.chat-msg.is-ai.is-nested > .mono-xs { display: none; }
-.agent-tool__who {
-  font-style: normal; font-size: 9.5px; letter-spacing: 0.09em;
-  text-transform: uppercase; color: var(--text-muted); margin-right: 7px;
-}
-.agent-tool {
-  display: flex; align-items: center; gap: 8px;
+@keyframes agent-shim { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+.agent-task {
+  position: relative; overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--surface) 60%, transparent);
-  padding: 7px 10px;
-  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.03em;
-  color: var(--text-secondary);
-  animation: content-in 200ms var(--motion-ease) both;
 }
-.agent-tool__tick { color: var(--accent); flex: none; font-size: 11px; }
-.agent-tool__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-tool__label b { color: var(--text-primary); font-weight: var(--weight-regular); }
-.agent-tool__res { margin-left: auto; color: var(--accent); white-space: nowrap; flex: none; }
-.agent-tool.is-running .agent-tool__res { color: var(--text-muted); }
+.agent-task__head {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 8px 10px; border: 0; background: none; cursor: pointer; text-align: left;
+  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.03em; color: var(--text-secondary);
+}
+.agent-task__who { flex: none; font-size: 9.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-muted); }
+.agent-task__txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.agent-task__n { flex: none; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.agent-task__chev {
+  flex: none; display: grid; place-items: center; width: 16px; color: var(--text-muted);
+  transition: transform 280ms var(--motion-ease), color var(--motion-duration) var(--motion-ease);
+}
+.agent-task__head:hover .agent-task__chev { color: var(--text-primary); }
+.agent-task.is-open .agent-task__chev { transform: rotate(180deg); }
+.agent-task__steps {
+  list-style: none; margin: 0 10px; padding: 12px 0 2px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+.agent-step {
+  position: relative; display: grid; grid-template-columns: 13px minmax(0, 1fr) auto; column-gap: 10px;
+  padding-bottom: 12px; font-family: var(--font-mono);
+}
+.agent-step__node { display: flex; padding-top: 1px; }
+/* the rail: each step joined to the next, lit once it is done */
+.agent-step:not(:last-child)::before {
+  content: ""; position: absolute; left: 6px; top: 19px; bottom: 4px; width: 1px; background: var(--border);
+}
+.agent-step.is-done:not(:last-child)::before { background: color-mix(in srgb, var(--text-muted) 55%, transparent); }
+.agent-step__body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.agent-step__t { font-size: 10.5px; letter-spacing: 0.03em; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-step__m { font-size: 9px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-muted); }
+.agent-step__r { padding-left: 10px; font-size: 10.5px; letter-spacing: 0.03em; color: var(--accent); white-space: nowrap; }
+.agent-step.is-run .agent-step__t { color: var(--text-primary); }
+.agent-step.is-todo .agent-step__t,
+.agent-step.is-todo .agent-step__m { color: color-mix(in srgb, var(--text-muted) 60%, transparent); }
+.agent-task__bar {
+  position: absolute; left: 0; bottom: 0; height: 1px; background: var(--text-muted);
+  transition: width 700ms var(--motion-ease), opacity 500ms ease 200ms;
+}
+.agent-task.is-done .agent-task__bar { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .agent-shim { animation: none; background: none; color: var(--text-secondary); }
+  .agent-task__chev, .agent-task__bar { transition: none; }
+}
 
 /* ---- candidates from outside: a strip in the thread, not the canvas ----
    Solid hairline where the proposal is dashed: a proposal awaits a decision,
@@ -2257,7 +2320,6 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 }
 .agent-cta.is-picked .agent-cta__l,
 .agent-cta.is-picked .agent-cta__s { color: var(--on-accent); }
-.agent-ctas.is-done .agent-cta:not(.is-picked) { opacity: 0.4; }
 .agent-cta:disabled { cursor: default; }
 
 /* outcome rows: a quiet icon line per result, mono, no card */
@@ -2527,6 +2589,71 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 .agent-cta.is-picked .agent-cta__i { color: var(--on-accent); }
 .agent-cta__t { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
 
+/* ---- the pill: a one-line ask ----
+   Suggestions in the thread and the quick asks above the composer are one
+   line each, so they take the round form (turns sandbox, C): a hairline,
+   no fill, the label a step quieter until the pointer is on it. A choice
+   that carries a second line of detail (By light, dark → bright) stays a
+   card. */
+.agent-ctas--pills { gap: 6px; }
+.agent-cta--pill {
+  align-items: center; gap: 7px;
+  padding: 6px 12px 6px 10px;
+  border-radius: 999px;
+  background: transparent;
+}
+/* Centred by eye, not by box. The icon's strokes fill its box, so its box
+   centre IS its visual centre. A label's is not: a line box centres the
+   capitals, but these labels are nearly all lowercase, and the lowercase
+   band rendered 2.5px below the pill's middle -- the words read low and
+   the icon beside them high. So the label's box is trimmed to the
+   lowercase band itself (x-height to baseline) and THAT is what the pill
+   centres, beside the 14px icon; the capitals and ascenders rise above
+   it, as they do on any line of text. Trimming to the glyphs, not
+   nudging a line box, holds at any zoom or size: a nudge rides on the
+   font's ascent and descent, which the browser rounds to whole pixels
+   differently at each size. Measured from the rendered ink, the band
+   sits within half a pixel of the centre line at 1x to 2x. 7px of
+   padding around the 14px icon makes a whole 30px pill.
+   Without text-box: a 16px line lifted 2px lands the same at 100%.
+   The icon is not centred with the lowercase band but with the capitals,
+   as icon sets are drawn to be: a mark beside a word lines up with its
+   cap height. The capitals' middle stands (cap - x-height) / 2 above the
+   lowercase middle, 1.2px at 12px, so the icon rises by exactly that,
+   read from the label's own font (cap and ex units at the label's size),
+   so it holds for any face, size or zoom. */
+.agent-cta--pill { padding-block: 7px; }
+.agent-cta--pill .agent-cta__i {
+  height: auto;
+  font-size: var(--font-body-xs);
+  translate: 0 var(--icon-to-caps);
+}
+.agent-cta--pill .agent-cta__i svg { width: var(--icon-inline); height: var(--icon-inline); }
+.agent-cta--pill .agent-cta__l {
+  line-height: 16px; text-box: trim-both ex alphabetic;
+  color: var(--text-secondary); white-space: nowrap;
+  transition: color var(--motion-duration) var(--motion-ease);
+}
+@supports not (text-box: trim-both ex alphabetic) {
+  .agent-cta--pill { padding-block: 6px; }
+  .agent-cta--pill .agent-cta__l { margin: -2px 0 2px; }
+}
+.agent-cta--pill:hover:not(:disabled) .agent-cta__l { color: var(--text-primary); }
+
+/* the offers step aside while the thread ends in a live set of
+   suggestions, folding their row away rather than vanishing. The slot
+   carries the row's bleed past the panel padding, so folding clips
+   nothing sideways. */
+.agent-offers-slot {
+  display: grid; grid-template-rows: 1fr;
+  margin: 0 calc(-1 * var(--space-2));
+  transition: grid-template-rows 280ms var(--motion-ease), opacity 200ms var(--motion-ease);
+}
+.agent-offers-slot__in { min-height: 0; overflow: hidden; }
+.agent-offers-slot .agent-offers { margin-left: 0; margin-right: 0; }
+.agent-offers-slot.is-away { grid-template-rows: 0fr; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .agent-offers-slot { transition: none; } }
+
 /* a reply's own controls: rewind to before it, or take its text */
 .msg-acts { display: flex; gap: 2px; margin-top: 8px; }
 .msg-acts button {
@@ -2539,6 +2666,117 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 }
 .msg-acts button:hover { background: color-mix(in srgb, var(--text-primary) 8%, transparent); color: var(--text-primary); }
 .msg-acts button:disabled { opacity: 0.4; cursor: default; }
+
+/* ---- the tag list (components/TagList.tsx) ----
+   What a reply opens when asked for the tags: a card under its sentence,
+   scrolling inside itself (treatment A, tags sandbox). By tag or by image,
+   a find box, copy, and tap a tag to narrow the field. */
+.tl {
+  --tl-dim: color-mix(in srgb, var(--text-primary) 48%, transparent);
+  --tl-rule: color-mix(in srgb, var(--border) 70%, transparent);
+  display: flex; flex-direction: column; min-height: 0;
+}
+.tl--card {
+  height: 420px; margin-top: 10px;
+  border: 1px solid var(--tl-rule); border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--text-primary) 2%, var(--surface));
+  overflow: hidden;
+}
+.tl__head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 12px; flex: none; }
+.tl__seg { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); }
+.tl__seg button {
+  border: 0; background: transparent; cursor: pointer; border-radius: 5px; padding: 6px 10px 5px;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.tl__seg button.on { background: var(--accent); color: var(--on-accent); }
+.tl__seg button:not(.on):hover { color: var(--text-primary); }
+.tl__sum {
+  margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em; color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.tl__icon {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px;
+  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); cursor: pointer;
+  transition: background var(--motion-duration) var(--motion-ease), color var(--motion-duration) var(--motion-ease);
+}
+.tl__icon:hover { background: color-mix(in srgb, var(--text-primary) 8%, transparent); color: var(--text-primary); }
+.tl__find {
+  flex: none; display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 0 10px; height: 32px;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text-muted);
+}
+.tl__find input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 13px; color: var(--text-primary); }
+.tl__find input::placeholder { color: var(--tl-dim); }
+.tl__field {
+  flex: none; display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 7px 8px 7px 10px;
+  border-radius: 7px; background: color-mix(in srgb, var(--text-primary) 6%, var(--surface));
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em; color: var(--text-secondary);
+}
+.tl__field b { font-weight: 400; color: var(--text-primary); }
+.tl__field span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl__field button {
+  margin-left: auto; flex: none; border: 0; background: transparent; cursor: pointer; padding: 2px 4px; border-radius: var(--radius-sm);
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted);
+}
+.tl__field button:hover { color: var(--text-primary); background: var(--cta-wash); }
+.tl__scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 12px 14px; }
+.tl__none { padding: 18px 2px; font-size: 13px; color: var(--text-secondary); }
+
+/* by tag: one group per kind */
+.tl-grp { padding: 10px 0 12px; border-top: 1px solid var(--tl-rule); }
+.tl-grp:first-child { border-top: 0; padding-top: 4px; }
+.tl-grp h4 {
+  margin: 0 0 9px; display: flex; align-items: baseline; gap: 8px;
+  font-family: var(--font-mono); font-weight: 400; font-size: 10px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-muted);
+}
+.tl-grp h4 i { font-style: normal; color: var(--tl-dim); letter-spacing: 0.04em; }
+.tl-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.tl-chip {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 10px;
+  border: 1px solid var(--border); border-radius: 999px; background: transparent; cursor: pointer;
+  font-size: 12px; line-height: 15px; color: var(--text-secondary);
+}
+.tl-chip i { font-style: normal; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.02em; color: var(--tl-dim); font-variant-numeric: tabular-nums; }
+.tl-chip:hover { color: var(--text-primary); }
+.tl-chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.tl-chip.on i { color: color-mix(in srgb, var(--on-accent) 60%, transparent); }
+.tl mark { background: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.tl-more {
+  border: 0; background: transparent; cursor: pointer; padding: 5px 6px; border-radius: var(--radius-md);
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em; color: var(--text-muted);
+}
+.tl-more:hover { color: var(--text-primary); background: var(--cta-wash); }
+
+/* by image: each image with its tags */
+.tl-img { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--tl-rule); }
+.tl-img:first-child { border-top: 0; padding-top: 4px; }
+.tl-img__pic {
+  display: block; width: 48px; height: 48px; padding: 0; overflow: hidden; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.tl-img__pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tl-img__main { min-width: 0; }
+.tl-img__t { display: flex; align-items: baseline; gap: 8px; margin: 1px 0 7px; }
+.tl-img__t button {
+  flex: 1; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; text-align: left;
+  font-size: 13px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tl-img__t button:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
+.tl-img__t i { flex: none; font-style: normal; font-family: var(--font-mono); font-size: 10px; color: var(--tl-dim); }
+.tl-img__tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tl-tag {
+  padding: 3px 7px; border: 1px solid var(--border); border-radius: 999px; background: transparent; cursor: pointer;
+  font-family: var(--font-mono); font-size: 10px; line-height: 12px; letter-spacing: 0.02em; color: var(--text-secondary);
+}
+.tl-tag:hover { color: var(--text-primary); }
+.tl-tag.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.tl-loadmore {
+  display: block; width: 100%; margin-top: 4px; padding: 10px; cursor: pointer;
+  border: 1px dashed var(--border-strong); border-radius: 7px; background: transparent;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary);
+}
+.tl-loadmore:hover { color: var(--text-primary); background: var(--cta-wash); }
 
 /* the full capability sheet, grouped by the archetype that owns each skill */
 .agent-skills { display: flex; flex-direction: column; gap: 14px; }

@@ -36,6 +36,33 @@
      input[type=range]      the sliders in Settings
    Each draws var(--focus-w) in the accent in its own rule. A new menu
    item joins by drawing one; a new CTA joins by drawing nothing.
+
+   ONE-LINE ASKS ARE PILLS. A CTA that is a single line of words (the
+   quick asks above the composer, the suggestions after a reply) takes the
+   round form: .agent-cta--pill, a hairline at full radius, no fill, the
+   label in the secondary text colour until hovered. The label is centred
+   by its lowercase band, not its line box (text-box: trim-both ex
+   alphabetic), so the words sit on the pill's middle beside the icon.
+   A CTA with a second
+   line of detail stays a card at --radius-md. The panel decides per set,
+   so a row never mixes the two.
+
+   TAGS READ FIRST, EDIT ON ASK. An image's tags show as static pills
+   (.tag-pill.is-static: no hand, no wash, no remove). The section's Edit
+   CTA (.insp-edit, the small mono .closebtn form) turns on the remove x on
+   each pill and the + add tag field; it reads Done, filled in the accent,
+   while editing. Escape in the field also ends editing. The hosted copy
+   cannot write, so it shows no Edit at all.
+
+   A TURN'S TASK CARD OPENS LIKE A CTA. Its line (.agent-task__head) is a
+   button: it takes the same wash on hover and draws no ring.
+
+   THE TAG LIST IS CTAS ALL THE WAY DOWN. The list a reply opens
+   (components/TagList.tsx) is chips and links, never a menu: no ring
+   anywhere in it. Its chips (.tl-chip, an image's .tl-tag) and the By tag /
+   By image switch take the wash; a chip that is ticked in the Filters menu
+   fills with the accent instead (.on), the same mark the switch uses for
+   the reading that is showing.
    ============================================================ */
 :root {
   --cta-wash: color-mix(in srgb, var(--text-primary) 6%, transparent);
@@ -50,16 +77,20 @@
 :is(
   .btn:not(.is-primary):not(.is-ghost),
   .pill:not(.pill--static),
-  .tag-pill,
+  .tag-pill:not(.is-static),
   .copy-cta:not(.is-copied),
   .dropzone,
   .analyze__page,
   .agent-cta:not(.is-picked),
+  .agent-task__head,
   .refine-chip:not(.is-on),
   .chatfilters__chip,
   .conncard__more,
   .agent-cand,
-  .rule__head
+  .rule__head,
+  .tl-chip:not(.on),
+  .tl-tag:not(.on),
+  .tl__seg button:not(.on)
 ):hover:not(:disabled) {
   background-image: linear-gradient(var(--cta-wash), var(--cta-wash));
 }

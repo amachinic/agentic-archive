@@ -1,5 +1,6 @@
 /*
   What the panel's memory PROMISES, checked by driving the real panel.
+  (How a turn shows its work is scripts/task-card-test.mjs.)
 
   One open chat, the rest in a list that fades up in place of the thread. The
   promises are the ones a person would notice breaking: the open chat is
@@ -42,6 +43,10 @@ await ready();
 console.log("═══ the head");
 ok("the GitHub mark sits left of the theme switch and points at the repo",
    await page.evaluate(() => { const a = document.querySelector(".topbar .gh-link"), t = document.querySelector(".topbar .theme-switch"); if (!a || !t) return false; const ab = a.getBoundingClientRect(), tb = t.getBoundingClientRect(); return a.href === "https://github.com/amachinic/agentic-archive" && a.target === "_blank" && ab.right <= tb.left && Math.abs((ab.top + ab.height / 2) - (tb.top + tb.height / 2)) < 3; }));
+ok("the offers are one row above the composer, five of them, none wrapping",
+   await page.evaluate(() => { const s = document.querySelector(".agent-offers"), ci = document.querySelector(".chatdock .graph-ci"); if (!s || !ci) return false; const b = s.getBoundingClientRect(), c = ci.getBoundingClientRect(); const tops = Array.from(s.querySelectorAll(".agent-cta")).map((x) => Math.round(x.getBoundingClientRect().top)); return b.bottom <= c.top + 1 && c.top - b.bottom < 24 && tops.length === 5 && new Set(tops).size === 1; }));
+ok("the row runs past the panel, so its right edge fades; scrolled to the end, the left edge fades instead",
+   await page.evaluate(async () => { const s = document.querySelector(".agent-offers"), t = s.querySelector(".agent-offers__track"); const a = s.classList.contains("has-right") && !s.classList.contains("has-left"); t.scrollLeft = t.scrollWidth; await new Promise((r) => setTimeout(r, 120)); const b = s.classList.contains("has-left") && !s.classList.contains("has-right"); t.scrollLeft = 0; return a && b; }));
 ok("the offers have air above the field", await page.evaluate(() => { const s = document.querySelector(".agent-offers").getBoundingClientRect(), c = document.querySelector(".chatdock .graph-ci").getBoundingClientRect(); return c.top - s.bottom >= 16 && c.top - s.bottom <= 24; }));
 ok("Copy log is gone", (await page.locator(".chathead button:has-text('Copy log')").count()) === 0);
 ok("the History pill sits left of the collapse chevron, with no chevron of its own",
@@ -49,7 +54,10 @@ ok("the History pill sits left of the collapse chevron, with no chevron of its o
 ok("the menu bar's edge lights no line under the pointer",
    await (async () => { const h = await page.locator(".sidebar__handle").boundingBox(); await page.mouse.move(h.x + h.width / 2, 300); await page.waitForTimeout(300); const r = await page.evaluate(() => { const a = getComputedStyle(document.querySelector(".sidebar__handle"), "::after"); return a.content === "none" || a.backgroundColor === "rgba(0, 0, 0, 0)"; }); await page.mouse.move(700, 400); return r; })());
 ok("a click beside Settings, then a key, draws no ring round the workspace",
-   await (async () => { await page.mouse.click(800, 81); await page.keyboard.press("Escape"); await page.waitForTimeout(200); return page.evaluate(() => { const a = document.activeElement; return a.matches("main.pane") && a.matches(":focus-visible") && getComputedStyle(a).outlineStyle === "none"; }); })());
+   await (async () => { await page.mouse.click(800, 81); await page.keyboard.press("Escape"); await page.waitForTimeout(200); /* the rail is its own row above the stage now (.work--railed), so the
+        click lands outside main.pane and may leave focus on the body; either
+        way nothing may draw a ring */
+     return page.evaluate(() => { const a = document.activeElement; return (a === document.body || a.matches("main.pane")) && getComputedStyle(a).outlineStyle === "none" && !document.querySelector(":focus-visible:not(body):not(main.pane)"); }); })());
 ok("the toggles draw no ring and no hover border (design-system/components/toggles.css)",
    await (async () => {
      const ts = page.locator(".topbar .theme-switch");
@@ -83,10 +91,8 @@ ok("the opener says hi and stays as the first turn, the command hint on its own 
    (await page.locator(".agent-home__say").count()) === 2 && /^Hi, I’m Atlas\./.test((await page.locator(".agent-home__say").first().textContent()).trim()) && /^Type “\/” to see every command\.$/.test((await page.locator(".agent-home__cmd").textContent()).trim()) && (await page.locator(".agent-home .agent-cta").count()) === 0
    && await page.evaluate(() => { const a = document.querySelector(".agent-home__say"), c = document.querySelector(".agent-home__cmd"); return c.getBoundingClientRect().top - a.getBoundingClientRect().bottom >= 4; }),
    (await page.locator(".agent-home__cmd").textContent()).slice(0, 60));
-ok("the offers are one row above the composer, five of them, none wrapping",
-   await page.evaluate(() => { const s = document.querySelector(".agent-offers"), ci = document.querySelector(".chatdock .graph-ci"); if (!s || !ci) return false; const b = s.getBoundingClientRect(), c = ci.getBoundingClientRect(); const tops = Array.from(s.querySelectorAll(".agent-cta")).map((x) => Math.round(x.getBoundingClientRect().top)); return b.bottom <= c.top + 1 && c.top - b.bottom < 24 && tops.length === 5 && new Set(tops).size === 1; }));
-ok("the row runs past the panel, so its right edge fades; scrolled to the end, the left edge fades instead",
-   await page.evaluate(async () => { const s = document.querySelector(".agent-offers"), t = s.querySelector(".agent-offers__track"); const a = s.classList.contains("has-right") && !s.classList.contains("has-left"); t.scrollLeft = t.scrollWidth; await new Promise((r) => setTimeout(r, 120)); const b = s.classList.contains("has-left") && !s.classList.contains("has-right"); t.scrollLeft = 0; return a && b; }));
+ok("a live set of choices ends the thread, so the offers step aside, folded and out of reach",
+   await page.evaluate(() => { const s = document.querySelector(".agent-offers-slot"); return !!s && s.classList.contains("is-away") && s.inert && s.getBoundingClientRect().height < 1; }));
 ok("New is offered, Clear is not", (await page.locator(".chathead button:has-text('New')").count()) === 1 && (await page.locator(".chathead button:has-text('Clear')").count()) === 0);
 await page.click(".histpill"); await page.waitForTimeout(500);
 ok("the list holds the open chat, with the dot", (await rows().count()) === 1 && (await page.locator(".chat-hist__row.is-on .chat-hist__dot").count()) === 1, "rows " + (await rows().count()));
