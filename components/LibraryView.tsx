@@ -36,6 +36,7 @@ const isView = (v: string | null): v is ViewKey => VIEWS.some((x) => x.key === v
 const fmtDate = (ms: number | null) =>
   ms ? new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
 const nameOf = (img: ImageRow) => img.ai_title || img.filename;
+const artistOf = (img: ImageRow) => img.artist || img.artist_terms || null;
 const kindOf = (img: ImageRow) => (img.format ?? "image").toUpperCase();
 const sizeOf = (img: ImageRow) => (img.width && img.height ? `${img.width} × ${img.height}` : "—");
 
@@ -294,7 +295,7 @@ export default function LibraryView({
                     <span className="flist__title">{nameOf(img)}</span>
                     <span className="flist__desc">{img.ai_description || "Not analysed yet"}</span>
                   </span>
-                  <span className="flist__dim" role="cell">{img.artist || "—"}</span>
+                  <span className="flist__dim" role="cell" title={artistOf(img) ?? undefined}>{artistOf(img) || "—"}</span>
                   <span role="cell">
                     {img.palette.length > 0 ? (
                       <span className="swatch-row" aria-label="Palette">
@@ -332,7 +333,7 @@ export default function LibraryView({
                 <div className="gal-meta">
                   <span className="gal-meta__title">{nameOf(current)}</span>
                   <span className="gal-meta__rest">
-                    {current.artist ? current.artist + " · " : ""}{sizeOf(current)} · {kindOf(current)} · {fmtDate(current.created_at)} · {cursor + 1} / {total}
+                    {artistOf(current) ? artistOf(current) + " · " : ""}{sizeOf(current)} · {kindOf(current)} · {fmtDate(current.created_at)} · {cursor + 1} / {total}
                   </span>
                 </div>
                 {current.ai_description && <p className="fcar__desc">{current.ai_description}</p>}
