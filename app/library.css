@@ -2850,3 +2850,20 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 @media (prefers-reduced-motion: reduce) {
   .fieldskel__card { animation: none; opacity: 0.42; }
 }
+
+/* ---- Rules that must come LAST ----
+   library.css loads after globals.css, so a panel rule here outranks the
+   phone and reduced-motion rules globals.css writes for the same panel.
+   Measured on the live site: the image panel kept its desktop width
+   (--inspector-w, 400px at least) on a 390px phone, cutting 10px off its
+   left edge, and every panel kept moving with reduced motion on. Restated
+   here, after every panel rule, they hold. */
+@media (max-width: 720px) {
+  .inspector-shell { width: min(430px, 100vw); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .graph-below, .inspector-shell, .inspector, .graph-drop,
+  .lighttable.is-in, .graph-drillwrap {
+    animation: none;
+  }
+}
