@@ -1,4 +1,16 @@
-/* Minimal 1.5px-stroke icon set, sized by the consumer via CSS. */
+/* Minimal 1.5px-stroke icon set, sized by the consumer via CSS.
+
+   ONE GRID, ONE CENTRE. Every mark is drawn on the 24 grid with its ink
+   (stroke included) centred on (12, 12), so any box that centres the svg
+   centres the drawing, and two marks side by side share a centre line.
+   A mark whose ink sat off-centre read as misplaced wherever it was used:
+   undo hung 2 units low beside copy, and the chevron hopped half a unit
+   every time it flipped. Measured from the rendered ink at 10x; keep new
+   marks within 0.25 of the centre (a magnifier's ink box, not its lens).
+
+   SIZE FOR THE STROKE. 1.5 units is a 1px line only at 16px. Drawn at
+   13px it is 0.8px and smears across two pixel rows, grey and soft; a
+   row of actions should be 16px, so the line lands solid. */
 
 type P = React.SVGProps<SVGSVGElement>;
 const base = (p: P): P => ({
@@ -21,10 +33,10 @@ export const IconGrid = (p: P) => (
   <svg {...base(p)}><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
 );
 export const IconNetwork = (p: P) => (
-  <svg {...base(p)}><circle cx="5" cy="6" r="2.2"/><circle cx="19" cy="5" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M6.8 7.4 10.6 16M17.5 6.6l-4 9.6M7.2 6.3l9.6-1"/></svg>
+  <svg {...base(p)}><g transform="translate(0 .5)"><circle cx="5" cy="6" r="2.2"/><circle cx="19" cy="5" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M6.8 7.4 10.6 16M17.5 6.6l-4 9.6M7.2 6.3l9.6-1"/></g></svg>
 );
 export const IconColumns = (p: P) => (
-  <svg {...base(p)}><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="5" height="15" rx="1"/></svg>
+  <svg {...base(p)}><rect x="2.5" y="3" width="5" height="18" rx="1"/><rect x="9.5" y="3" width="5" height="12" rx="1"/><rect x="16.5" y="3" width="5" height="15" rx="1"/></svg>
 );
 export const IconFolder = (p: P) => (
   <svg {...base(p)}><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
@@ -42,7 +54,7 @@ export const IconPlus = (p: P) => (
   <svg {...base(p)}><path d="M12 5v14M5 12h14"/></svg>
 );
 export const IconSparkle = (p: P) => (
-  <svg {...base(p)}><path d="M12 3v0c.6 3.9 3.5 6.8 7.4 7.4v0c.8.1.8 1.1 0 1.2v0c-3.9.6-6.8 3.5-7.4 7.4v0c-.1.8-1.1.8-1.2 0v0C10.2 15.1 7.3 12.2 3.4 11.6v0c-.8-.1-.8-1.1 0-1.2v0C7.3 9.8 10.2 6.9 10.8 3v0c.1-.8 1.1-.8 1.2 0Z"/></svg>
+  <svg {...base(p)}><path transform="translate(.6 1)" d="M12 3v0c.6 3.9 3.5 6.8 7.4 7.4v0c.8.1.8 1.1 0 1.2v0c-3.9.6-6.8 3.5-7.4 7.4v0c-.1.8-1.1.8-1.2 0v0C10.2 15.1 7.3 12.2 3.4 11.6v0c-.8-.1-.8-1.1 0-1.2v0C7.3 9.8 10.2 6.9 10.8 3v0c.1-.8 1.1-.8 1.2 0Z"/></svg>
 );
 /* the agent mark: the dither glyph resolved — five cells of the diamond */
 export const IconAgent = (p: P) => (
@@ -55,7 +67,7 @@ export const IconAgent = (p: P) => (
   </svg>
 );
 export const IconFlag = (p: P) => (
-  <svg {...base(p)}><path d="M5 21V4c4-2.4 8 2.4 12 0v10c-4 2.4-8-2.4-12 0"/></svg>
+  <svg {...base(p)}><path d="M6 21V4c4-2.4 8 2.4 12 0v10c-4 2.4-8-2.4-12 0"/></svg>
 );
 export const IconX = (p: P) => (
   <svg {...base(p)}><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -64,7 +76,7 @@ export const IconLink = (p: P) => (
   <svg {...base(p)}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 1 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 1 0 5.7 5.7l1.2-1.2"/></svg>
 );
 export const IconWaterfall = (p: P) => (
-  <svg {...base(p)}><rect x="3" y="3" width="5" height="9" rx="1"/><rect x="3" y="15" width="5" height="6" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="10" y="11" width="5" height="10" rx="1"/><rect x="17" y="3" width="5" height="12" rx="1"/><rect x="17" y="18" width="5" height="3" rx="1"/></svg>
+  <svg {...base(p)}><rect x="2.5" y="3" width="5" height="9" rx="1"/><rect x="2.5" y="15" width="5" height="6" rx="1"/><rect x="9.5" y="3" width="5" height="5" rx="1"/><rect x="9.5" y="11" width="5" height="10" rx="1"/><rect x="16.5" y="3" width="5" height="12" rx="1"/><rect x="16.5" y="18" width="5" height="3" rx="1"/></svg>
 );
 export const IconInfo = (p: P) => (
   <svg {...base(p)}><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r="0.6" fill="currentColor" stroke="none"/></svg>
@@ -85,7 +97,7 @@ export const AtlasMark = (p: React.SVGProps<SVGSVGElement>) => (
 );
 
 export const IconChevronDown = (p: P) => (
-  <svg {...base(p)}><path d="m6 9.5 6 6 6-6"/></svg>
+  <svg {...base(p)}><path d="m6 9 6 6 6-6"/></svg>
 );
 /* Sun + moon: the custom marks from the Luvsich 2.0 portfolio toggle. */
 export const IconSun = (p: P) => (
@@ -110,7 +122,7 @@ export const IconUpload = (p: P) => (
   <svg {...base(p)}><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
 );
 export const IconUndo = (p: P) => (
-  <svg {...base(p)}><path d="M4 10h10a6 6 0 0 1 0 12h-4"/><path d="M8 6l-4 4 4 4"/></svg>
+  <svg {...base(p)}><path d="M4 8h10a6 6 0 0 1 0 12h-4"/><path d="M8 4l-4 4 4 4"/></svg>
 );
 export const IconSort = (p: P) => (
   <svg {...base(p)}><path d="M7 4v16M7 20l-3-3M7 20l3-3"/><path d="M17 20V4M17 4l-3 3M17 4l3 3"/></svg>
@@ -119,7 +131,7 @@ export const IconClock = (p: P) => (
   <svg {...base(p)}><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg>
 );
 export const IconDrive = (p: P) => (
-  <svg {...base(p)}><rect x="2.5" y="9" width="19" height="8" rx="2"/><path d="M6 9l2.6-4.6h6.8L18 9"/><circle cx="17.5" cy="13" r="1" fill="currentColor" stroke="none"/></svg>
+  <svg {...base(p)}><g transform="translate(0 1.3)"><rect x="2.5" y="9" width="19" height="8" rx="2"/><path d="M6 9l2.6-4.6h6.8L18 9"/><circle cx="17.5" cy="13" r="1" fill="currentColor" stroke="none"/></g></svg>
 );
 export const IconPalette = (p: P) => (
   <svg {...base(p)}><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="8.4" r="1.5" fill="currentColor" stroke="none"/><circle cx="8.6" cy="13.4" r="1.5" fill="currentColor" stroke="none"/><circle cx="15.4" cy="13.4" r="1.5" fill="currentColor" stroke="none"/></svg>
@@ -131,7 +143,7 @@ export const IconSave = (p: P) => (
   <svg {...base(p)}><path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
 );
 export const IconCopy = (p: P) => (
-  <svg {...base(p)}><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+  <svg {...base(p)}><rect x="9.5" y="9.5" width="11" height="11" rx="1.5"/><path d="M5.5 15.5h-1a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
 );
 export const IconCheck = (p: P) => (
   <svg {...base(p)}><path d="m4 12.5 5 5L20 6.5"/></svg>
@@ -140,5 +152,5 @@ export const IconArrowLeft = (p: P) => (
   <svg {...base(p)}><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
 );
 export const IconTrash = (p: P) => (
-  <svg {...base(p)}><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 .9h8a1 1 0 0 0 1-.9L18 7"/></svg>
+  <svg {...base(p)}><path d="M4 6.5h16M9 6.5v-2a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 6.5l1 13a1 1 0 0 0 1 .9h8a1 1 0 0 0 1-.9l1-13"/></svg>
 );

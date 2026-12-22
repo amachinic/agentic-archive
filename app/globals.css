@@ -1,6 +1,7 @@
 @import "../design-system/foundations/color.css";
 @import "../design-system/foundations/spacing.css";
 @import "../design-system/foundations/type-scale.css";
+@import "../design-system/foundations/icons.css";
 @import "../design-system/components/ctas.css";
 @import "../design-system/components/toggles.css";
 
