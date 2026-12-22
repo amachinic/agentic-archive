@@ -45,6 +45,9 @@
   --focus-w: 1.5px;
 
   --motion-duration: 200ms;
+  /* how long a panel takes to open (panel-in): the chat panel's, shared by
+     every panel so they all open alike */
+  --motion-panel: 420ms;
   /* ease-out: leaves at once, decelerates into place. Interactions should
      feel answered, not administered. */
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -936,15 +939,25 @@ input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border-radius
 .pane:focus { outline: none; }
 
 /* ============================================================
-   Motion vocabulary. Three moves, all on the system easing:
-     panel-in   — a side panel arriving (slides from its edge)
-     content-in — content appearing in place (short rise + fade)
-     bar-up     — a bar surfacing from the bottom edge
+   Motion vocabulary. Four moves, all on the system easing:
+     panel-in     — a PANEL arriving. Every panel opens this one way: it
+                    fades in and settles 12px down from the rail it hangs
+                    under, over --motion-panel. The chat panel set it; the
+                    image panel, the light table and the rail's menus
+                    (Filters, Settings, info) follow it. No panel slides in
+                    sideways: they used to arrive four ways (from the left,
+                    widening, rising, dropping) and read as four products.
+     content-in   — content appearing in place (short rise + fade)
+     content-fade — content swapped inside a panel that is already open
+                    (the image panel hopping image to image): fade only,
+                    so it never moves against the panel's own drop
+     bar-up       — a bar surfacing from the bottom edge
    Entrances only; exits stay instant so the app never feels laggy.
    ============================================================ */
-@keyframes panel-in   { from { transform: translateX(32px); opacity: 0; } }
-@keyframes content-in { from { transform: translateY(7px); opacity: 0; } }
-@keyframes bar-up     { from { transform: translateY(14px); opacity: 0; } }
+@keyframes panel-in     { from { transform: translateY(-12px); opacity: 0; } }
+@keyframes content-in   { from { transform: translateY(7px); opacity: 0; } }
+@keyframes content-fade { from { opacity: 0; } }
+@keyframes bar-up       { from { transform: translateY(14px); opacity: 0; } }
 
 /* every view's main content rises in on arrival */
 .grid-wrap, .analyze, .diptych, .wall, .graph-stage {
@@ -954,6 +967,7 @@ input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border-radius
 @media (prefers-reduced-motion: reduce) {
   .grid-wrap, .analyze, .diptych, .wall, .graph-stage,
   .inspector-shell, .inspector, .compare-bar, .graph-tip,
+  .graph-drop, .lighttable.is-in,
   .ai-block, .analysis-wait, .chat-msg, .upload-row, .term-cloud, .sim-strip,
   .dlg-veil, .dlg, .select__menu {
     animation: none;
