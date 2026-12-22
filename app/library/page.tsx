@@ -1,6 +1,7 @@
 import "../library.css";
 import { listImages, collectionTree } from "@/lib/queries";
 import LibraryView from "@/components/LibraryView";
+import { IS_HOSTED_READ_ONLY } from "@/lib/runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,7 @@ export default async function LibraryPage({
       total={total}
       filter={{ c: sp.c ?? "", tag: sp.tag ?? "", q: sp.q ?? "", sort: sp.sort ?? "newest" }}
       collections={collections}
+      readOnly={IS_HOSTED_READ_ONLY}
     />
   );
 }
