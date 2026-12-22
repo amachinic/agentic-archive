@@ -17,6 +17,11 @@
   frozen dither and goes muted. The check is a task's receipt; Atlas
   finishing its reply is the speaker going quiet, and only its subagents'
   rows carry checkmarks.
+
+  With `settled`, a finished ident is drawn already finished. A step that
+  completed a while ago, shown again because its task card was opened, has
+  nothing left to resolve; replaying the 380ms dissolve there would announce
+  work that is not happening.
 */
 
 import { useEffect, useRef } from "react";
@@ -42,7 +47,7 @@ const PAD = (100 - CELL * 5) / 2;
 /* the at-rest frame: a quiet frozen dither, deliberately not a form */
 const restAt = (i: number) => 0.06 + hash(i, 7) * 0.35;
 
-export default function ToolCheck({ running, size = 14, mode, rest }: { running: boolean; size?: number; mode?: PixMode; rest?: boolean }) {
+export default function ToolCheck({ running, size = 14, mode, rest, settled }: { running: boolean; size?: number; mode?: PixMode; rest?: boolean; settled?: boolean }) {
   const ref = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
@@ -74,7 +79,7 @@ export default function ToolCheck({ running, size = 14, mode, rest }: { running:
       const t = mode === "forms" ? now : step * 95;
       let rp = 0;
       if (!running) {
-        if (resolveT === null) resolveT = now;
+        if (resolveT === null) resolveT = settled ? now - 380 : now;
         rp = Math.min(1, (now - resolveT) / 380);
       }
       rects.forEach((r, i) => {
@@ -87,7 +92,7 @@ export default function ToolCheck({ running, size = 14, mode, rest }: { running:
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [running, mode, rest]);
+  }, [running, mode, rest, settled]);
 
   return (
     <svg

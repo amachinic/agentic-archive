@@ -1,0 +1,29 @@
+/* ============================================================
+   ICONS — how a mark is drawn, sized and lined up with words.
+   The marks live in components/icons.tsx.
+
+   ONE GRID, ONE CENTRE. Every mark is drawn on a 24 grid with a 1.5
+   stroke, its ink (stroke included) centred on (12, 12) within 0.25.
+   A box that centres the svg then centres the drawing, and two marks
+   side by side share one centre line. Undo once hung 2 units low beside
+   copy; a chevron off by half a unit hopped every time it flipped.
+
+   SIZE FOR THE STROKE. 1.5 units is a whole 1px line at 16px. Smaller,
+   the line falls between pixel rows and renders as two faint grey ones:
+   the mark reads thin, soft and smaller than its neighbours.
+     --icon-action  16px   a row of actions (copy, undo) in a 26px button
+     --icon-inline  14px   a mark beside a 12px label (pills)
+   Below 14px only for marks that are meant to recede.
+
+   A MARK BESIDE A WORD CENTRES ON ITS CAPITALS. Icon sets are drawn to
+   line up with cap height, not the lowercase band. When the label is
+   centred by its lowercase letters, the icon rises by half the gap
+   between cap height and x-height, read from the label's own font:
+     translate: 0 var(--icon-to-caps)   (with the label's font-size)
+   ============================================================ */
+:root {
+  --icon-action: 16px;
+  --icon-inline: 14px;
+  /* resolves where it is used, against that element's own font */
+  --icon-to-caps: calc((1ex - 1cap) / 2);
+}

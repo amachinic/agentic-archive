@@ -26,7 +26,7 @@ type Detail = ImageRow & {
 type Coll = { id: number; name: string; depth: number };
 
 export default function Inspector({
-  imageId, collections, onClose, onNavigate, onRowPatch, onBack, onRemoved,
+  imageId, collections, onClose, onNavigate, onRowPatch, onBack, onRemoved, readOnly = false,
 }: {
   imageId: number;
   collections: Coll[];
@@ -37,6 +37,8 @@ export default function Inspector({
   onBack?: (() => void) | null;
   /** Called after a successful removal, so the host view drops the image. */
   onRemoved?: () => void;
+  /** The hosted copy: nothing can be written, so the Edit door is not offered. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const dialogs = useDialogs();
@@ -45,6 +47,12 @@ export default function Inspector({
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [tagInput, setTagInput] = useState("");
+  /* Tags read first. Removing and adding are a mode the reader asks for with
+     Edit, so a stray click on a pill can no longer strip a keyterm, and the
+     section reads as a description of the image rather than a form. The
+     Inspector remounts per image (key={selected}), so every image opens
+     read-only again. */
+  const [editingTags, setEditingTags] = useState(false);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoRan = useRef(false);
 
@@ -252,29 +260,56 @@ export default function Inspector({
         )}
 
         <div className="insp-section">
-          <span className="mono-label">Tags</span>
-          <div className="tag-row">
+          <div className="insp-head">
+            <span className="mono-label">Tags</span>
+            {!readOnly && (
+              <button
+                type="button"
+                className="closebtn insp-edit"
+                aria-pressed={editingTags}
+                onClick={() => {
+                  /* Done keeps a tag that was typed but not yet entered */
+                  if (editingTags && tagInput.trim()) patch({ addTag: tagInput });
+                  setTagInput("");
+                  setEditingTags(!editingTags);
+                }}
+              >
+                {editingTags ? "Done" : "Edit"}
+              </button>
+            )}
+          </div>
+          <div className={"tag-row" + (editingTags ? " is-editing" : "")}>
             {img.tags.map((t) => (
-              <span key={t.id} className={"tag-pill" + (t.source === "ai" ? " is-ai" : "")} title={t.kind + (t.source === "ai" ? " · ai" : "")}>
+              <span
+                key={t.id}
+                className={"tag-pill" + (editingTags ? "" : " is-static") + (t.source === "ai" ? " is-ai" : "")}
+                title={t.kind + (t.source === "ai" ? " · ai" : "")}
+              >
                 {t.name}
-                <button onClick={() => patch({ removeTagId: t.id })} aria-label={"Remove tag " + t.name}>
-                  <IconX width={9} height={9} />
-                </button>
+                {editingTags && (
+                  <button onClick={() => patch({ removeTagId: t.id })} aria-label={"Remove tag " + t.name}>
+                    <IconX width={9} height={9} />
+                  </button>
+                )}
               </span>
             ))}
-            <form
-              onSubmit={(e) => { e.preventDefault(); if (tagInput.trim()) { patch({ addTag: tagInput }); setTagInput(""); } }}
-              style={{ display: "inline-flex" }}
-            >
-              <input
-                className="tag-pill"
-                style={{ width: 90, cursor: "text", background: "transparent" }}
-                placeholder="+ add tag"
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                aria-label="Add tag"
-              />
-            </form>
+            {editingTags && (
+              <form
+                onSubmit={(e) => { e.preventDefault(); if (tagInput.trim()) { patch({ addTag: tagInput }); setTagInput(""); } }}
+                style={{ display: "inline-flex" }}
+              >
+                <input
+                  className="tag-pill tag-pill--input"
+                  placeholder="+ add tag"
+                  value={tagInput}
+                  autoFocus
+                  onChange={(e) => setTagInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setTagInput(""); setEditingTags(false); } }}
+                  aria-label="Add tag"
+                />
+              </form>
+            )}
+            {!editingTags && img.tags.length === 0 && <span className="mono-xs">no tags yet</span>}
           </div>
         </div>
 

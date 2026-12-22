@@ -158,6 +158,14 @@ const TOOLS = [
   {
     type: "function",
     function: {
+      name: "list_tags",
+      description: "Open the TAG LIST under your reply: every keyterm on the images in the working set (the field, unless you narrowed it), grouped by kind with how many images carry each, and every image with its own tags, with a find box and a copy button. Use it whenever the human asks to see, list, show, count, export or copy the tags or keyterms. The list IS the answer: never type tags out yourself, and never say there are too many to give.",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "propose_folder",
       description: "STAGE a proposal to create a folder and file the current working set into it. Does not write anything; the human accepts or rejects.",
       parameters: {
@@ -310,6 +318,7 @@ const SYSTEM = [
   "- After narrowing to something worth seeing, call show_field so the canvas re-forms.",
   "- sort_field arranges whatever is showing into a sorted grid; it is the answer to sort/arrange/order/grid requests.",
   "- release_field puts the whole library back and drops any narrowing; it is the answer to everything again / reset / start over / show it all. Never answer that with a search.",
+  "- Asked to see, list, count, export or copy the TAGS (of everything, or of what is showing): call list_tags. It opens the whole list under your reply, so your reply is one sentence with the counts. Never write tag names out, and never refuse for length. To list the tags of a subset (the posters, an artist), narrow first, then list_tags.",
   "- Category-like requests (photography, posters, book spreads, paintings, the 1960s) are filter_by_terms even when the exact word is not in the vocabulary: the filter resolves everyday aliases itself, and tells you what it substituted. search_library is for names, phrases and free text, not categories.",
   "- If the human asked to file, collect or organize, stage it with propose_folder — never claim you created anything yourself.",
   "- To FIND an artist's work, search_library(their name) FIRST: it reads the credit on every image and reaches artists not listed below. Artist names also work inside filter_by_terms, but only to narrow a set you already have.",
@@ -451,7 +460,11 @@ export async function POST(req: Request) {
        matched there — "at least this much exists", never a sum of
        overlapping probes. */
     candidates: { query: string; items: Candidate[]; totals?: Record<string, number>; pulled?: boolean } | null;
-  } = { shownIds: null, proposal: null, sort: null, release: false, candidates: null };
+    /* list_tags: which images the tag list covers. The panel draws the list
+       itself from the field data it already holds (every node carries its
+       tags), so only the scope travels: null is the whole library. */
+    tagList: { ids: number[] | null } | null;
+  } = { shownIds: null, proposal: null, sort: null, release: false, candidates: null, tagList: null };
   const toolLog: ToolLogRow[] = [];
 
   /* The sources the agent may reach this turn, fixed per request. On the
@@ -469,7 +482,7 @@ export async function POST(req: Request) {
      watched that agent do */
   const OWNER: Record<string, string> = {
     search_library: "curator", filter_by_terms: "curator", expand_similar: "curator",
-    show_field: "curator", sort_field: "curator", release_field: "curator",
+    show_field: "curator", sort_field: "curator", release_field: "curator", list_tags: "curator",
     search_outside: "historian",
     propose_folder: "manager",
   };
@@ -664,6 +677,34 @@ export async function POST(req: Request) {
         return JSON.stringify(by === "off"
           ? { sorted: "off", note: "the grid is gone and the field is back in its own order; the same images are still on it" }
           : { sorted: by });
+      }
+      case "list_tags": {
+        /* The model is not the list's author. Asked for every tag of every
+           image, it used to refuse: the whole archive is ~21,000 image–tag
+           pairs, far past a reply, and no tool returned them anyway. Now the
+           panel opens a view of them and the model is handed only the size
+           of it, so the sentence it writes can be exact without being long. */
+        const scope = ws.length ? ws.map((r) => r.id) : null;
+        const where = scope ? " WHERE it.image_id IN (" + scope.map(() => "?").join(",") + ")" : "";
+        const kindRows = conn.prepare(
+          "SELECT t.kind AS kind, COUNT(DISTINCT t.name) AS n FROM image_tags it JOIN tags t ON t.id = it.tag_id" + where + " GROUP BY t.kind ORDER BY n DESC"
+        ).all(...(scope ?? [])) as { kind: string; n: number }[];
+        /* by name, as the panel counts them: a name filed under two kinds is
+           one tag in the list */
+        const total = (conn.prepare(
+          "SELECT COUNT(DISTINCT t.name) AS n FROM image_tags it JOIN tags t ON t.id = it.tag_id" + where
+        ).get(...(scope ?? [])) as { n: number }).n;
+        const images = scope
+          ? scope.length
+          : (conn.prepare("SELECT COUNT(*) AS n FROM images").get() as { n: number }).n;
+        out.tagList = { ids: scope };
+        return JSON.stringify({
+          listed: true, tags: total, images,
+          by_kind: Object.fromEntries(kindRows.map((r) => [r.kind, r.n])),
+          note: total
+            ? "The tag list is open under your reply: every tag grouped by kind with how many images carry it, each image with its own tags, a find box and a copy button. Tapping a tag narrows the field to it. Reply in ONE sentence that gives both numbers. Do not write any tag names out: the list is the answer."
+            : "None of these images carry tags yet, so the list is empty. Say so in one sentence.",
+        });
       }
       case "propose_folder": {
         /* staging an empty folder wastes the human's one accept */
@@ -979,7 +1020,7 @@ export async function POST(req: Request) {
   /* On the hosted archive it can look but not write, and it should say so
      itself rather than leave the interface apologising afterwards. */
   const hosted = IS_HOSTED_READ_ONLY
-    ? "\n\nThis is the public, read-only archive. You can search, filter, widen and re-form the field, and that is genuinely useful. You CANNOT file a folder, tag anything, or change the archive in any way, and you have no tool for it. If the human asks you to file, save, tag, upload, export or organise into folders — or runs into any other limit of this copy — say plainly, in one friendly sentence, that this is the public copy and that the full build, downloaded from the GitHub repo (" + REPO_URL + "), is where that works. Then carry on with what you can do here. Do not apologise at length, and do not keep offering the download."
+    ? "\n\nThis is the public, read-only archive. You can search, filter, widen and re-form the field, and that is genuinely useful. You CANNOT file a folder, tag anything, or change the archive in any way, and you have no tool for it. Reading the tags with list_tags is not tagging: it works here. If the human asks you to file, save, tag, upload, export or organise into folders — or runs into any other limit of this copy — say plainly, in one friendly sentence, that this is the public copy and that the full build, downloaded from the GitHub repo (" + REPO_URL + "), is where that works. Then carry on with what you can do here. Do not apologise at length, and do not keep offering the download."
     : "";
 
   /* The outside tool is spoken about only when it exists. A model told about
@@ -1165,6 +1206,7 @@ export async function POST(req: Request) {
            existed, which made release_field a silent no-op on Anthropic */
         release: out.release,
         candidates: out.candidates,
+        tagList: out.tagList,
         /* the search odometer, handed back for the client to echo next turn —
            the only reason a pull can continue across turns at all */
         continuation: consumed,
@@ -1234,6 +1276,7 @@ export async function POST(req: Request) {
       ids: out.shownIds ?? out.proposal?.ids ?? null,
       proposal: out.proposal, sort: out.sort, release: out.release,
       candidates: out.candidates,
+      tagList: out.tagList,
       continuation: consumed,
     });
   } catch (e) {
