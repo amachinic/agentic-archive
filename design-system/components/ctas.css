@@ -54,8 +54,8 @@
    while editing. Escape in the field also ends editing. The hosted copy
    cannot write, so it shows no Edit at all.
 
-   A TURN'S WORK LINE OPENS LIKE A CTA. It (.ct-line) is a button: it takes
-   the same wash on hover and draws no ring. So do the composer's menus.
+   A TURN'S TASK CARD OPENS LIKE A CTA. Its line (.agent-task__head) is a
+   button: it takes the same wash on hover and draws no ring.
 
    THE TAG LIST IS CTAS ALL THE WAY DOWN. The list a reply opens
    (components/TagList.tsx) is chips and links, never a menu: no ring
@@ -82,11 +82,11 @@
   .dropzone,
   .analyze__page,
   .agent-cta:not(.is-picked),
-  button.ct-line,
-  .ct-ask__acts button,
+  .agent-task__head,
+  .ct-you__acts button,
   .ct-aside button,
-  .ct-menu button,
   .refine-chip:not(.is-on),
+  .chatfilters__chip,
   .conncard__more,
   .agent-cand,
   .rule__head,

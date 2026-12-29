@@ -17,7 +17,7 @@
 */
 
 import { REPO_URL } from "@/lib/runtime";
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { TAXONOMY } from "@/lib/taxonomy";
 import { useRouter, useSearchParams } from "next/navigation";
 import Inspector from "./Inspector";
@@ -25,10 +25,11 @@ import { useDialogs } from "./DialogProvider";
 import { write } from "@/lib/write";
 import GlyphLoader from "./GlyphLoader";
 import Select from "./Select";
-import { IconWaterfall, IconGitHub, IconX, IconPlus, IconCheck, IconCaret, IconChevronDown, IconArrowLeft, IconTag, IconSearch, IconSave, IconSort, IconClock, IconDrive, IconPalette, IconRefresh, IconFolder, IconSparkle, IconUndo, IconCopy, IconTrash, IconAgent } from "./icons";
+import { IconGitHub, IconX, IconPlus, IconCheck, IconCaret, IconChevronDown, IconArrowLeft, IconTag, IconSearch, IconSave, IconSort, IconClock, IconDrive, IconPalette, IconRefresh, IconFolder, IconSparkle, IconUndo, IconCopy, IconTrash, IconAgent } from "./icons";
 import { loadConvos, saveConvos, newConvoId, type Convo } from "@/lib/conversations";
 import ThemeToggle from "./ThemeToggle";
-import { Ask, ImageChip, Step, ToolStep, WorkLine, points, clock, nearestByColour, readImage, type Attached } from "./ChatTimeline";
+import ToolCheck from "./ToolCheck";
+import { Ask, ImageChip, Late, Sweep, points, stepLine, nearestByColour, readImage, type Attached } from "./ChatTimeline";
 import TagList from "./TagList";
 import KeytermPicker, { type PickItem, type PickScope } from "./KeytermPicker";
 import WorksStrip from "./WorksStrip";
@@ -219,6 +220,8 @@ const TOOL_META: Record<string, { who: string; mode: PixMode; task: string; done
   add_to_collection: { who: "media manager", mode: "drop", task: "placing the images in it", done: "placed the images in it" },
   export_folder: { who: "media manager", mode: "drop", task: "mirroring real files to disk", done: "mirrored real files to disk" },
   scan_duplicates: { who: "archivist", mode: "scan", task: "scanning for doubles", done: "scanned for doubles" },
+  look_image: { who: "curator", mode: "scan", task: "looking at your image", done: "looked at your image" },
+  compare_image: { who: "curator", mode: "forms", task: "comparing it with the archive", done: "compared it with the archive" },
   remove_duplicates: { who: "archivist", mode: "scan", task: "removing the lesser copies", done: "removed the lesser copies" },
 };
 /* the verb each capability performs, drawn rather than spelled */
@@ -717,6 +720,120 @@ function RefineBlock({ item, busy, platforms, onGo }: {
 type HeadItem = Extract<ThreadItem, { type: "head" }>;
 type ToolItem = Extract<ThreadItem, { type: "tool" }>;
 const took = (a?: number, b?: number) => (a && b && b >= a ? ((b - a) / 1000).toFixed(1) + "s" : null);
+/* ---- a turn's work: the task card ----
+   Treatment C from the turns sandbox. A turn's work is ONE outlined card
+   under one ATLAS, where it used to be a head narrating over a boxed row
+   per step, the head flipping to "replied", and a second ATLAS on the reply.
+   Closed, the card's line always says what is happening now: the lens at
+   work, its task, how far through the plan, and a hairline of progress
+   along its foot. Done, the same line is the turn's receipt: who worked, how
+   many steps, how long. The chevron opens every step on one rail: done with
+   its result, running with its lens's ident, still to come. Before the
+   agent has answered there are no steps to show yet, so the turn is one
+   thinking line. A run of rows with no head (the shortcut flows) is a card
+   too, without a plan. */
+/* a check that resolved this long ago is drawn resolved, not resolving */
+const SETTLED_AFTER = 1500;
+const settledAt = (end?: number) => !!end && Date.now() - end > SETTLED_AFTER;
+
+function TaskTurn({ head, tools }: { head: HeadItem | null; tools: ToolItem[] }) {
+  const [open, setOpen] = useState(false);
+  const stepsId = useId();
+  const plan = head?.plan ?? [];
+  const total = Math.max(plan.length, tools.length);
+  const running = tools.find((t) => t.status === "running");
+  const done = tools.filter((t) => t.status === "done").length;
+  const live = head ? head.status === "running" : !!running;
+
+  if (!total) {
+    if (!live) return null;
+    return <p className="agent-think"><GlyphLoader size={15} working /><span className="agent-shim">{head?.what ?? "working"}…</span></p>;
+  }
+
+  /* what the line is on: the running step, or in the breath between two
+     steps the one about to start; "writing the reply" only once every
+     planned step is done */
+  const cur = running?.tool ?? (live && done < plan.length ? plan[done] : undefined);
+  const rm = cur ? TOOL_META[cur] : undefined;
+  const last = tools[tools.length - 1];
+  const stalled = !!head && head.status === "done" && head.what === "stalled";
+  const pct = live ? Math.min(1, (done + (running ? 0.5 : 0)) / total) : 1;
+  const whos = [...new Set(tools.map((t) => TOOL_META[t.tool]?.who ?? "atlas"))];
+  const spent = head ? took(head.at, head.end) : took(tools[0]?.at, last?.end);
+  const rows = live ? total : tools.length;
+
+  return (
+      <div className={"agent-task" + (open ? " is-open" : "") + (live ? "" : " is-done")}>
+        <button
+          type="button"
+          className="agent-task__head"
+          aria-expanded={open}
+          aria-controls={open ? stepsId : undefined}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {live ? (
+            <>
+              {cur ? <ToolCheck running mode={rm?.mode} size={13} /> : <GlyphLoader size={13} working />}
+              <span className="agent-task__who">{rm?.who ?? "atlas"}</span>
+              <span className="agent-task__txt ct-swap" key={cur ?? "between"}>
+                <span className="agent-shim">
+                  {cur ? (rm?.task ?? cur) : done ? "writing the reply" : (head?.what ?? "working")}…
+                </span>
+              </span>
+              {plan.length > 0 && <span className="agent-task__n">{Math.min(done + (cur ? 1 : 0), total)}/{total}</span>}
+            </>
+          ) : (
+            <>
+              {stalled
+                ? <ToolCheck running={false} rest settled size={13} />
+                : <ToolCheck running={false} mode={last ? TOOL_META[last.tool]?.mode : undefined} settled={settledAt(head?.end ?? last?.end)} size={13} />}
+              <span className="agent-task__who">{whos.join(" · ")}</span>
+              <span className="agent-task__txt ct-swap">
+                {stalled ? "stalled" : head?.what === "stopped" ? "stopped" : tools.length === 1 ? (TOOL_META[tools[0].tool]?.done ?? tools[0].tool) : tools.length + " steps"}
+              </span>
+              {spent && <span className="agent-task__n">{spent}</span>}
+            </>
+          )}
+          <span className="agent-task__chev"><IconChevronDown width={12} height={12} /></span>
+        </button>
+        {open && (
+          <ol className="agent-task__steps" id={stepsId}>
+            {Array.from({ length: rows }, (_, k) => {
+              const t = tools[k];
+              const name = t ? t.tool : plan[k];
+              const m = TOOL_META[name];
+              const st = !t ? "todo" : t.status === "running" ? "run" : "done";
+              const time = t ? took(t.at, t.end) : null;
+              return (
+                <li
+                  key={k}
+                  className={"agent-step is-" + st}
+                  title={t ? t.tool + (t.detail ? "(" + t.detail + ")" : "()") : undefined}
+                >
+                  <span className="agent-step__node">
+                    {st === "todo"
+                      ? <ToolCheck running={false} rest settled size={13} />
+                      : <ToolCheck running={st === "run"} mode={m?.mode} settled={settledAt(t?.end)} size={13} />}
+                  </span>
+                  <span className="agent-step__body">
+                    <span className="agent-step__t">
+                      {st === "done" ? (m?.done ?? name) : st === "run" ? (m?.task ?? name) + "…" : (m?.task ?? name)}
+                    </span>
+                    <span className="agent-step__m">
+                      {m?.who ?? "atlas"}{st === "run" ? " · working" : st === "done" && time ? " · " + time : ""}
+                    </span>
+                  </span>
+                  {st === "done" && t?.result && <span className="agent-step__r" title={t.result}>{t.result.split(";")[0]}</span>}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        {plan.length > 0 && <span className="agent-task__bar" style={{ width: (pct * 100).toFixed(1) + "%" }} />}
+      </div>
+  );
+}
+
 
 /* ---- the offer strip ----
    One row of quick asks above the composer. It scrolls sideways — by wheel,
@@ -1282,27 +1399,29 @@ export default function GraphView({
     });
     return out;
   }, [thread]);
-  /* earlier turns whose steps were opened again, by where they start */
-  const [openTurns, setOpenTurns] = useState<Set<number>>(new Set());
+  /* What has just been said is swept in; what was already there is simply
+     there: a conversation opened from History, one brought back, or the
+     panel shown again. So each item remembers when it was first drawn. */
+  const bornRef = useRef(new WeakMap<ThreadItem, number>());
+  const quietRef = useRef(false);
+  const isFresh = (x: ThreadItem) => {
+    let b = bornRef.current.get(x);
+    if (b === undefined) { b = quietRef.current ? 0 : Date.now(); bornRef.current.set(x, b); }
+    return Date.now() - b < 600;
+  };
+  useEffect(() => { quietRef.current = false; }, [thread]);
   /* a live set of suggestions ends the thread: the offers above the
      composer step aside, so only one set of next moves shows at a time */
   const lastItem = thread[thread.length - 1];
   const suggesting = !!lastItem && (lastItem.type === "ctas" || lastItem.type === "pick") && !lastItem.picked;
   const toolRunning = thread.some((x) => x.type === "tool" && x.status === "running");
-  /* the composer: an image waiting to go, a menu standing over it, and the
-     turn that is running, so it can be stopped */
+  /* the composer: an image waiting to go, and the turn that is running, so
+     it can be stopped */
   const [attached, setAttached] = useState<Attached | null>(null);
   const filesRef = useRef(new Map<string, File>());
-  const [ciMenu, setCiMenu] = useState<"back" | "scope" | null>(null);
   const [aside, setAside] = useState<{ n: number; thread: ThreadItem[]; canvas: CanvasState; steps: Exchange[] } | null>(null);
   const runRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
-  useEffect(() => {
-    if (!ciMenu) return;
-    const away = (e: PointerEvent) => { if (!(e.target as Element).closest?.(".ct-menu, .graph-ci__foot")) setCiMenu(null); };
-    window.addEventListener("pointerdown", away);
-    return () => window.removeEventListener("pointerdown", away);
-  }, [ciMenu]);
   const headRunning = thread.some((x) => x.type === "head" && x.status === "running");
 
   /* ---- History: the panel's memory ----
@@ -1380,8 +1499,9 @@ export default function GraphView({
        is out of the way */
     setTimeout(() => {
       setCurrentId(id);
+      quietRef.current = true;
       setThread(c.thread.map(restoreItem));
-      setAside(null); setAttached(null); setCiMenu(null); setOpenTurns(new Set());
+      setAside(null); setAttached(null);
       setPromptIds(c.promptIds);
       setFieldSort((c.fieldSort as FieldSortMode | null) ?? null);
       setFilterTags(c.filterTags ?? []);
@@ -2161,7 +2281,7 @@ export default function GraphView({
   /* a tool row lives on screen: it appears RUNNING with the lens's ident
      working, holds ~2s so the work is visible, then resolves into the pixel
      check. The head narrates whatever the row is doing. */
-  async function playToolRow(tool: string, detail: string, result: string, found: { miss?: boolean } = {}, holdMs = 450) {
+  async function playToolRow(tool: string, detail: string, result: string, found: { miss?: boolean } = {}, holdMs = 700) {
     const meta = TOOL_META[tool];
     if (meta) retitleHead(meta.task);
     let index = -1;
@@ -2228,7 +2348,7 @@ export default function GraphView({
     ledger.current.push({ t: String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"), who, what });
   }
   function pushStep(action: Action) {
-    setAside(null); setCiMenu(null);
+    setAside(null);
     stepsRef.current.push({ thread, promptIds, fieldSort, filterTags, search: appliedQ, action });
     setSteps(stepsRef.current.length);
   }
@@ -2250,17 +2370,19 @@ export default function GraphView({
     const n = thread.slice(i).filter((x) => x.type === "msg" && x.role === "user").length;
     setAside({ n, thread: thread.map(restoreItem), canvas: hereNow(), steps: stepsRef.current });
     if (i === 0) skipBootRef.current = true;
+    quietRef.current = true;
     /* the choices that stood there are live again */
     setThread(thread.slice(0, i).map((x, k) => (k === i - 1 && (x.type === "ctas" || x.type === "pick") ? { ...x, picked: null } : x)));
     if (m.before) putCanvas(m.before);
     stepsRef.current = stepsRef.current.slice(0, Math.max(0, stepsRef.current.length - n));
     setSteps(stepsRef.current.length);
-    setDraft(m.content); setAttached(m.files?.[0] ?? null); setCiMenu(null);
+    setDraft(m.content); setAttached(m.files?.[0] ?? null);
     logLedger("you", "went back to before “" + m.content + "”");
     composerRef.current?.focus();
   }
   function bringBack() {
     if (!aside) return;
+    quietRef.current = true;
     setThread(aside.thread); putCanvas(aside.canvas);
     stepsRef.current = aside.steps; setSteps(aside.steps.length);
     setAside(null); setDraft(""); setAttached(null);
@@ -3199,11 +3321,11 @@ export default function GraphView({
         const prev = known.get(el);
         known.set(el, h);
         if (prev === undefined || Math.abs(h - prev) < 8) continue;
-        el.style.overflow = "clip"; /* hidden would unpin the request inside it */
+        el.style.overflow = "clip"; /* hidden would cut the line to the next turn */
         beginAnim();
         const anim = el.animate(
           [{ height: prev + "px" }, { height: h + "px" }],
-          { duration: 260, easing: EASE }
+          { duration: 200, easing: EASE }
         );
         anim.id = "slot-glide";
         anim.onfinish = () => { el.style.overflow = ""; known.set(el, el.getBoundingClientRect().height); endAnim(); };
@@ -3231,7 +3353,7 @@ export default function GraphView({
       el.style.height = "0px";
       el.style.marginTop = "-14px";
       el.style.opacity = "0";
-      el.style.overflow = "clip"; /* hidden would unpin the request inside it */
+      el.style.overflow = "clip"; /* hidden would cut the line to the next turn */
       void el.offsetHeight;
       beginAnim();
       const anim = el.animate(
@@ -3239,7 +3361,7 @@ export default function GraphView({
           { height: "0px", marginTop: "-14px", opacity: 0, transform: "translateY(4px)" },
           { height: h + "px", marginTop: "0px", opacity: 1, transform: "none" },
         ],
-        { duration: 320, easing: EASE }
+        { duration: 180, easing: EASE }
       );
       anim.id = "slot-open";
       anim.onfinish = () => {
@@ -3277,7 +3399,7 @@ export default function GraphView({
       if (sleepRef.current) setBoot(-1);
       else { skipBootRef.current = true; setBoot(2); }
       setThread([]);
-      setAside(null); setAttached(null); setCiMenu(null); setOpenTurns(new Set());
+      setAside(null); setAttached(null);
       setPromptIds(null);
       setFieldSort(null);
       setLightTable(null);
@@ -3420,7 +3542,7 @@ export default function GraphView({
         const inPool = new Map(pool.map((n) => [n.id, n]));
         nodes = (d.ids as number[]).map((id) => inPool.get(id)).filter((n): n is RawNode => !!n);
       } else nodes = nearestByColour(img.hex, pool, 12);
-      await playToolRow("compare_image", pool.length + (among.length ? " under " + among.join(" and ") : " images") + ", by " + (byLook ? "look" : "colour"),
+      await playToolRow("compare_image", pool.length + (among.length ? " images under " + among.join(" and ") : " images") + ", by " + (byLook ? "look" : "colour"),
         nodes.length ? nodes.length + " closest" : "nothing close", { miss: !nodes.length });
       if (!live()) return;
       if (nodes.length) { setFilterTags([]); setSearchQ(""); setAppliedQ(""); setPromptIds(nodes.map((n) => n.id)); }
@@ -4264,6 +4386,36 @@ export default function GraphView({
                         </button>
                       </div>
                     </div>
+                    {/* The combination, made visible where it is acted on.
+                        Keyterms, the search box and the agent's own results
+                        all narrow the same field and INTERSECT — so an answer
+                        of eleven can be eleven because of a filter pinned ten
+                        minutes ago, on the far side of the stage, with the
+                        menu shut. The conversation is where that number gets
+                        read, so the standing terms belong here too, and each
+                        one lifts from the same spot rather than sending the
+                        human back across the rail to find it. */}
+                    {!conversationCollapsed && filterTags.length > 0 && (
+                      <div className="chatfilters">
+                        <span className="mono-xs chatfilters__k">narrowed by</span>
+                        {filterTags.map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            className="chatfilters__chip"
+                            onClick={() => toggleFilterTag(t)}
+                            title={"Stop narrowing by " + t}
+                          >
+                            {t}<span aria-hidden>×</span>
+                          </button>
+                        ))}
+                        {filterTags.length > 1 && (
+                          <button type="button" className="chatfilters__all" onClick={() => setFilterTags([])}>
+                            clear all
+                          </button>
+                        )}
+                      </div>
+                    )}
                     <div
                       id="graph-conversation-content"
                       className="conversation-body"
@@ -4325,15 +4477,16 @@ export default function GraphView({
                     {boot >= 0 && (
                     <div className={"agent-home" + (thread.length > 0 || promptBusy ? " is-started" : "")}>
                       <div className="chat-msg is-ai">
+                        <span className="mono-xs ct-who">atlas</span>
                         {boot === 0 && thread.length === 0 && !promptBusy ? (
                           <p className="agent-home__think"><GlyphLoader size={15} working /></p>
                         ) : (
                           <>
-                            <p className="agent-home__say">{readOnly
+                            <Sweep className="agent-home__say" fresh={boot === 1} text={readOnly
                               ? "Hi, I’m Atlas. I can search this archive, filter it by keyterm, sort what is showing, and search through the connected museums, Are.na and more."
-                              : "Hi, I’m Atlas. One agent, four lenses: I find and filter the archive, sort what is showing, search through the connected museums, Are.na and more, and save what is worth keeping."}</p>
+                              : "Hi, I’m Atlas. One agent, four lenses: I find and filter the archive, sort what is showing, search through the connected museums, Are.na and more, and save what is worth keeping."} />
                             {/* the one instruction, on its own line so it stands a little apart */}
-                            <p className="agent-home__say agent-home__cmd">Type “/” to see every command.</p>
+                            <Sweep className="agent-home__say agent-home__cmd" fresh={boot === 1} text="Type “/” to see every command." />
                           </>
                         )}
                       </div>
@@ -4341,17 +4494,17 @@ export default function GraphView({
                     )}
                     {(() => {
                       const lastAi = thread.findLastIndex((x) => x.type === "msg" && x.role === "assistant");
-                      /* what one item of the thread shows; its place on the rail is added below */
+                      /* what one item of the thread shows, inside its turn's ATLAS */
                       const show = (m: ThreadItem, i: number): React.ReactNode => {
                       if (m.type === "head" || m.type === "tool") return null;
                       if (m.type === "msg") {
-                        /* where the canvas stood once this answer had landed */
-                        const next = thread.slice(i + 1).find((x) => x.type === "msg" && x.role === "user");
-                        const said = points(m.content);
-                        const after = next?.type === "msg" ? next.before : undefined;
+                        /* the answer in full white, then a line for each further fact */
+                        const said = points(m.content), fresh = isFresh(m);
                         return (
-                          <>
-                            <p className="ct-say">{said[0]}</p>
+                          <div key={i} className="ct-msg">
+                            <Sweep className="ct-say" text={said[0] ?? ""} fresh={fresh} />
+                            {said.slice(1).map((x, k) => <Sweep key={k} className="ct-more" text={x} fresh={fresh} />)}
+                            <Late fresh={fresh}>
                             {m.tags && (
                               <TagList
                                 ids={m.tags.ids}
@@ -4365,7 +4518,6 @@ export default function GraphView({
                                 onOpen={openInPanel}
                               />
                             )}
-                            {said.length > 1 && <ul className="ct-points">{said.slice(1).map((x, k) => <li key={k}>{x}</li>)}</ul>}
                             {m.works && <WorksStrip ids={m.works} nodes={raw.nodes} selected={selected} onOpen={openInPanel} />}
                             {/* a question whose answer is the list below has nothing to copy */}
                             {thread[i + 1]?.type !== "pick" && (
@@ -4378,14 +4530,10 @@ export default function GraphView({
                                 <button onClick={() => void copyReply(m.content, i)} title="Copy this reply" aria-label="Copy this reply">
                                   {copied === i ? <IconCheck width={16} height={16} /> : <IconCopy width={16} height={16} />}
                                 </button>
-                                {after && (
-                                  <button onClick={() => putCanvas(after)} title="Show this on the canvas again" aria-label="Show this on the canvas again">
-                                    <IconWaterfall width={16} height={16} />
-                                  </button>
-                                )}
                               </div>
                             )}
-                          </>
+                            </Late>
+                          </div>
                         );
                       }
                       if (m.type === "pick") {
@@ -4419,7 +4567,7 @@ export default function GraphView({
                         if (m.picked) return null;
                         const pills = m.options.every((o) => !o.sub || ARCH_NAMES.has(o.sub));
                         return (
-                          <div key={i} className={"agent-ctas" + (pills ? " agent-ctas--pills" : "")}>
+                          <Late key={i} fresh={isFresh(m)} className={"agent-ctas" + (pills ? " agent-ctas--pills" : "")}>
                             {m.options.map((o) => (
                               <button
                                 key={o.key}
@@ -4429,7 +4577,7 @@ export default function GraphView({
                                 <CtaFace opt={o} />
                               </button>
                             ))}
-                          </div>
+                          </Late>
                         );
                       }
                       if (m.type === "timeline") {
@@ -4555,40 +4703,41 @@ export default function GraphView({
                       );
                       };
                       return turns.map((t, ti) => {
-                        const last = ti === turns.length - 1;
-                        const rows = t.items.filter((i) => thread[i].type === "tool");
-                        const heads = t.items.map((i) => thread[i]).filter((x): x is HeadItem => x.type === "head");
-                        const key = t.ask ?? -1;
-                        const open = openTurns.has(key);
-                        const live = last && (promptBusy || headRunning || toolRunning);
-                        const head = heads.at(-1);
-                        const spent = heads.length ? took(heads[0].at, heads[heads.length - 1].end) : null;
+                        const live = ti === turns.length - 1 && (promptBusy || headRunning || toolRunning);
                         const ask = t.ask === null ? null : thread[t.ask];
+                        const worked = t.items.some((i) => { const x = thread[i]; return x.type === "tool" && x.status === "done"; });
+                        /* a head and the steps after it are one task card, drawn where they start */
+                        const cards = new Map<number, { head: HeadItem | null; tools: ToolItem[] }>();
+                        let card: { head: HeadItem | null; tools: ToolItem[] } | null = null;
+                        for (const i of t.items) {
+                          const x = thread[i];
+                          if (x.type === "head") cards.set(i, (card = { head: x, tools: [] }));
+                          else if (x.type === "tool") { if (!card) cards.set(i, (card = { head: null, tools: [] })); card.tools.push(x); }
+                          else card = null;
+                        }
                         return (
-                          <article key={"turn" + key} className="ct-turn">
+                          <article key={"turn" + (t.ask ?? -1)} className="ct-turn">
                             {ask?.type === "msg" && t.ask !== null && (
                               <Ask text={ask.content} files={ask.files} at={ask.at} locked={toolRunning && !promptBusy} onBack={() => goBack(t.ask!)} />
                             )}
-                            {t.items.map((i) => {
-                              const m = thread[i];
-                              if (m.type === "tool") {
-                                return (
-                                  <Fragment key={i}>
-                                    {i === rows[0] && (
-                                      <WorkLine
-                                        rows={rows.map((r) => thread[r] as ToolItem)} total={head?.plan?.length ?? 0} live={live} waiting=""
-                                        open={open} spent={spent}
-                                        onToggle={() => setOpenTurns((o) => { const n = new Set(o); if (!n.delete(key)) n.add(key); return n; })}
-                                      />
-                                    )}
-                                    {open && <ToolStep row={m} />}
-                                  </Fragment>
-                                );
-                              }
-                              const inner = show(m, i);
-                              return inner && <Step key={i} bare={m.type === "ctas" || m.type === "pick" || m.type === "refine"}>{inner}</Step>;
-                            })}
-                            {live && !rows.length && <WorkLine rows={[]} total={0} live waiting="Reading your request" open={false} spent={null} onToggle={() => {}} />}
+                            {(t.items.length > 0 || live) && (
+                              <div className={"ct-atlas" + (live ? " is-working" : worked ? " is-done" : "")}>
+                                <span className="mono-xs ct-who">atlas</span>
+                                {t.items.map((i) => {
+                                  const c = cards.get(i);
+                                  if (!c) return show(thread[i], i);
+                                  /* what each step came to, said as it lands */
+                                  const lines = c.tools.map((r) => ({ r, l: r.status === "done" ? stepLine(r) : null })).filter((x) => x.l).slice(-3);
+                                  return (
+                                    <div key={i} className="ct-work">
+                                      <TaskTurn head={c.head} tools={c.tools} />
+                                      {lines.map(({ r, l }) => <Sweep key={r.at} className="ct-more" lead={l![0]} text={l![1]} fresh={isFresh(r)} />)}
+                                    </div>
+                                  );
+                                })}
+                                {live && !t.items.length && <p className="agent-think"><GlyphLoader size={15} working /><span className="agent-shim">reading your request…</span></p>}
+                              </div>
+                            )}
                           </article>
                         );
                       });
@@ -4643,28 +4792,10 @@ export default function GraphView({
                       onDrop={(e) => { const f = e.dataTransfer.files[0]; if (f) { e.preventDefault(); void attachFile(f); } }}
                     >
                       <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void attachFile(f); }} />
-                      {ciMenu && (
-                        <div className="ct-menu" role="menu" aria-label={ciMenu === "back" ? "Go back to" : "Narrowed by"}>
-                          {ciMenu === "back"
-                            ? turns.filter((t) => t.ask !== null).reverse().map((t) => {
-                                const m = thread[t.ask!];
-                                return m.type === "msg" && (
-                                  <button key={t.ask} type="button" role="menuitem" onClick={() => goBack(t.ask!)}><b>{m.content}</b><span>{clock(m.at)}</span></button>
-                                );
-                              })
-                            : (
-                              <>
-                                {filterTags.map((t) => (
-                                  <button key={t} type="button" role="menuitem" onClick={() => toggleFilterTag(t)} title={"Stop narrowing by " + t}><b>{t}</b><IconX width={10} height={10} /></button>
-                                ))}
-                                {promptIds && (
-                                  <button type="button" role="menuitem" onClick={() => setPromptIds(null)}><b>what the last search found</b><IconX width={10} height={10} /></button>
-                                )}
-                              </>
-                            )}
-                        </div>
-                      )}
                       {attached && <div className="ct-chips"><ImageChip file={attached} onRemove={() => setAttached(null)} /></div>}
+                      <button type="button" className="graph-ci__icon" onClick={() => fileRef.current?.click()} title="Add an image" aria-label="Add an image">
+                        <IconPlus width={14} height={14} />
+                      </button>
                       <textarea
                         ref={composerRef}
                         className="graph-ci__text"
@@ -4674,39 +4805,15 @@ export default function GraphView({
                         onChange={(e) => setDraft(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!promptBusy) void sendPrompt(); }
-                          if (e.key === "Escape") { if (ciMenu) setCiMenu(null); else if (promptBusy) stopPrompt(); }
+                          if (e.key === "Escape" && promptBusy) stopPrompt();
                         }}
                         onPaste={(e) => { const f = e.clipboardData.files[0]; if (f) { e.preventDefault(); void attachFile(f); } }}
                       />
-                      <div className="graph-ci__foot">
-                        <button type="button" className="graph-ci__icon" onClick={() => fileRef.current?.click()} title="Add an image" aria-label="Add an image">
-                          <IconPlus width={14} height={14} />
-                        </button>
-                        <button type="button" className="graph-ci__icon" onClick={() => { setDraft("/"); composerRef.current?.focus(); }} title="Commands" aria-label="Commands">
-                          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden><rect x="2" y="2" width="12" height="12" rx="3" /><path d="M9.6 5 6.4 11" /></svg>
-                        </button>
-                        <button
-                          type="button" className="graph-ci__icon" disabled={!turns.some((t) => t.ask !== null) || (toolRunning && !promptBusy)}
-                          onClick={() => setCiMenu((m) => (m === "back" ? null : "back"))}
-                          aria-expanded={ciMenu === "back"} title="Go back to an earlier request" aria-label="Go back to an earlier request"
-                        >
-                          <IconUndo width={15} height={15} />
-                        </button>
-                        {/* what the next request acts on: every narrowing, in one place */}
-                        <div className="graph-ci__scope">
-                          <button type="button" disabled={!filterTags.length} onClick={() => setCiMenu((m) => (m === "scope" ? null : "scope"))} title={filterTags.length ? "Narrowed by " + filterTags.join(", ") : undefined}>
-                            {filterTags.length ? poolSize + ", " + filterTags.join(" + ") : promptIds ? poolSize + " found" : "All " + raw.nodes.length}
-                          </button>
-                          {(filterTags.length > 0 || promptIds) && (
-                            <button type="button" onClick={() => { putCanvas({ promptIds: null, fieldSort, filterTags: [], search: "" }); setCiMenu(null); }} aria-label="Stop narrowing" title="Stop narrowing"><IconX width={10} height={10} /></button>
-                          )}
-                        </div>
                         <button className="graph-ci__send" type="submit" disabled={!promptBusy && !draft.trim() && !attached} aria-label={promptBusy ? "Stop" : "Send"} title={promptBusy ? "Stop" : undefined}>
                           <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                             {promptBusy ? <rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor" stroke="none" /> : <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />}
                           </svg>
                         </button>
-                      </div>
                     </form>
                     </div>
                   </div>

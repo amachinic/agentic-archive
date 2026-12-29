@@ -1,48 +1,19 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { IconCaret, IconUndo, IconX } from "./icons";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { IconUndo, IconX } from "./icons";
 
 /*
-  The chat as a timeline (turns sandbox C and the timeline sandbox, joined:
-  picked 29 Dec 2026).
+  The conversation on one line (turns sandbox C+, picked 29 Dec 2026).
 
-  A turn is your request, pinned; ONE line for the work; then the answer.
-  The line says what is happening now in a few words that always fit, and
-  once done what came of it. It opens onto every step on a rail: a verb and
-  its object, what went IN, what came OUT, an amber dot where a search found
-  nothing. The answer is read down the same rail: what was found first, then
-  a point each for the rest, never a block of prose.
+  Treatment C, with a line down the left joining every ATLAS, a small square
+  beside each. The line is secondary: it is there at once, with a slight
+  fade. The words are what moves. Each line is swept in left to right, one
+  after the other, and the buttons under an answer wait for the answer.
 */
 
 export type Attached = { id: string; name: string; w: number; h: number; thumb: string; hex: string };
-export type StepRow = {
-  tool: string; detail: string; result: string; status: "running" | "done";
-  miss?: boolean; at?: number; end?: number;
-};
-
-/** each tool in three words: done, doing, and what it acts on */
-const VERB: Record<string, [string, string, string]> = {
-  search_library: ["Searched", "Searching", "the archive"],
-  filter_by_terms: ["Filtered", "Filtering", "by keyterm"],
-  expand_similar: ["Compared", "Comparing", "for what is alike"],
-  show_field: ["Showed", "Showing", "on the canvas"],
-  sort_field: ["Sorted", "Sorting", "the canvas"],
-  release_field: ["Cleared", "Clearing", "the filters"],
-  open_picker: ["Opened", "Opening", "the list"],
-  list_tags: ["Read", "Reading", "the tags"],
-  search_outside: ["Searched", "Searching", "the museums"],
-  look_image: ["Looked", "Looking", "at your image"],
-  compare_image: ["Compared", "Comparing", "with the archive"],
-  propose_folder: ["Staged", "Staging", "a folder"],
-  create_collection: ["Created", "Creating", "the folder"],
-  add_to_collection: ["Filed", "Filing", "the images"],
-  export_folder: ["Copied", "Copying", "to your disk"],
-  scan_duplicates: ["Scanned", "Scanning", "for duplicates"],
-  remove_duplicates: ["Removed", "Removing", "the duplicates"],
-};
-const verb = (tool: string) => VERB[tool] ?? [tool, tool, ""];
-const bare = (s: string) => s.replace(/^“([^“”]*)”$/, "$1");
+type StepRow = { tool: string; detail: string; result: string; miss?: boolean; at?: number };
 
 export const clock = (at?: number) =>
   at ? new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
@@ -60,84 +31,108 @@ export function ImageChip({ file, onRemove }: { file: Attached; onRemove?: () =>
   );
 }
 
-/** what you asked: pinned over its turn, with the way back to before it */
+/** what you asked, with the way back to before it beside the bubble */
 export function Ask({ text, files, at, onBack, locked }: {
   text: string; files?: Attached[]; at?: number; onBack: () => void; locked: boolean;
 }) {
   return (
-    <div className="ct-ask">
-      <div className="ct-ask__box">
+    <div className="ct-you">
+      <div className="ct-you__acts">
+        {at && <time>{clock(at)}</time>}
+        <button type="button" onClick={onBack} disabled={locked} title="Go back to before this" aria-label="Go back to before this">
+          <IconUndo width={16} height={16} />
+        </button>
+      </div>
+      <div className="chat-msg is-user">
+        <span className="mono-xs">you</span>
         {files && files.length > 0 && <div className="ct-chips">{files.map((f) => <ImageChip key={f.id} file={f} />)}</div>}
-        <p className="ct-ask__t" title={text}>{text}</p>
-        <div className="ct-ask__acts">
-          {at && <time>{clock(at)}</time>}
-          <button type="button" onClick={onBack} disabled={locked} title="Go back to before this" aria-label="Go back to before this">
-            <IconUndo width={16} height={16} />
-          </button>
-        </div>
+        <p>{text}</p>
       </div>
     </div>
   );
 }
 
-export function Step({ state = "say", bare, children }: { state?: "say" | "ok" | "miss" | "run"; bare?: boolean; children: ReactNode }) {
-  return <div className={"ct-step is-" + state + (bare ? " ct-step--bare" : "")}>{children}</div>;
+/* ---- the sweep ----
+   One arrival at a time: each line takes its place in the queue as it
+   mounts, so an answer waits for the step before it and the buttons wait
+   for the answer. */
+const SPEED = 1.5; /* px per ms: a full line in about a quarter of a second */
+let free = 0;
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export function Sweep({ text, lead, className, fresh }: { text: string; lead?: string; className: string; fresh: boolean }) {
+  const [moving, setMoving] = useState(fresh);
+  const ref = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!moving || !el) return;
+    if (still()) { setMoving(false); return; }
+    const now = performance.now(), from = Math.max(free, now), box = el.getBoundingClientRect();
+    let line = -1, top = -1e9, end = 0;
+    const words = [...el.querySelectorAll<HTMLElement>(".ct-w")];
+    const at = words.map((w) => {
+      const r = w.getBoundingClientRect();
+      if (r.top > top + 6) { line++; top = r.top; }
+      const x = line * box.width + r.left - box.left;
+      end = (x + r.width) / SPEED;
+      return x / SPEED;
+    });
+    words.forEach((w, i) => { w.style.animationDelay = (from - now + at[i]).toFixed(0) + "ms"; });
+    free = from + end + 40;
+    const id = setTimeout(() => setMoving(false), from - now + end + 260);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const words = (s: string) => (moving ? s.split(/(\s+)/).map((w, i) => (w.trim() ? <span key={i} className="ct-w">{w}</span> : w)) : s);
+  return <p ref={ref} className={className}>{lead && <b>{words(lead)}</b>}{lead && " "}{words(text)}</p>;
 }
 
-/** the work of a turn on one line, opening onto its steps */
-export function WorkLine({ rows, total, live, waiting, spent, open, onToggle }: {
-  rows: StepRow[];
-  /** how many steps are planned, while they are still running */
-  total: number;
-  live: boolean;
-  /** what to say before the first step is known */
-  waiting: string;
-  spent: string | null;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  const last = rows[rows.length - 1];
-  if (!last) {
-    return live ? <Step state="run"><div className="ct-line"><span className="ct-line__t agent-shim">{waiting}</span></div></Step> : null;
+/** what stands under an answer: it comes in once the answer is written */
+export function Late({ fresh, className, children }: { fresh: boolean; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!fresh || !el || still()) return;
+    const now = performance.now(), from = Math.max(free, now);
+    el.style.setProperty("--wait", (from - now).toFixed(0) + "ms");
+    el.classList.add("ct-late");
+    free = from + 60;
+    const id = setTimeout(() => el.classList.remove("ct-late"), from - now + 600);
+    return () => { clearTimeout(id); el.classList.remove("ct-late"); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return <div ref={ref} className={className}>{children}</div>;
+}
+
+/** a finished step as the one thing worth saying about it: a word for what
+    was done, then what came of it. Nothing for a step that found nothing,
+    or that only moved the canvas; the task card keeps every step. */
+export function stepLine(row: StepRow): [string, string] | null {
+  if (row.miss || !row.at) return null;
+  const d = row.detail.replace(/^“([^“”]*)”$/, "$1"), r = row.result.split(";")[0];
+  const n = r.match(/[\d,]+/)?.[0];
+  const files = n + (n === "1" ? " file" : " files");
+  switch (row.tool) {
+    case "search_library": return ["Found", r + " for “" + d + "”"];
+    case "filter_by_terms": {
+      /* a word the archive has no keyterm for narrowed nothing */
+      const unknown = [...row.result.matchAll(/“([^”]+)”/g)].map((x) => x[1]);
+      const or = d.includes(" or ") ? " or " : " and ";
+      const by = d.split(or).filter((x) => !unknown.includes(x)).join(or);
+      return ["Narrowed", "to " + r + (by ? " by " + by : "")];
+    }
+    case "expand_similar": return ["Widened", "to " + r];
+    case "sort_field": return d === "off" ? null : ["Sorted", (n ? n + " images " : "") + "by " + d.replace(/^by /, "")];
+    case "search_outside": return ["Outside", r];
+    case "compare_image": return ["Compared", "with " + d];
+    case "propose_folder": return ["Staged", d + ", " + r.split(",")[0]];
+    case "create_collection": return ["Created", d];
+    case "add_to_collection": return n ? ["Filed", n + (n === "1" ? " image" : " images") + " into " + d.replace(/^.*→ /, "")] : null;
+    case "export_folder": return n ? ["Copied", files] : null;
+    case "scan_duplicates": return ["Scanned", "the archive, " + r];
+    case "remove_duplicates": return n ? ["Removed", files] : null;
+    default: return null;
   }
-  const said = rows.filter((r) => r.tool !== "show_field");
-  const verbs = [...new Set((said.length ? said : rows).map((r) => verb(r.tool)[0]))];
-  const title = verbs.length === 1
-    ? verbs[0] + " " + verb((said[0] ?? last).tool)[2]
-    : verbs[0] + (verbs.length > 2 ? ", " + verbs.slice(1, -1).join(", ").toLowerCase() : "") + " and " + verbs[verbs.length - 1].toLowerCase();
-  const running = last.status === "running";
-  return (
-    <Step state={live ? "run" : last.miss ? "miss" : "ok"}>
-      <button type="button" className={"ct-line" + (open ? " is-open" : "")} aria-expanded={open} onClick={onToggle}
-        title={live ? undefined : rows.length + " step" + (rows.length === 1 ? "" : "s")}>
-        {live ? (
-          <span className="ct-line__t agent-shim">
-            {running ? verb(last.tool)[1] + " " + (last.detail ? bare(last.detail) : verb(last.tool)[2]) : "Writing the answer"}
-          </span>
-        ) : (
-          <><span className="ct-line__t">{title}</span><span className="ct-line__r">{last.result}</span></>
-        )}
-        <span className="ct-line__n">{live ? (total > 1 ? Math.min(rows.length, total) + "/" + total : "") : spent}</span>
-        <IconCaret width={11} height={11} />
-      </button>
-    </Step>
-  );
-}
-
-export function ToolStep({ row }: { row: StepRow }) {
-  const [done, doing, object] = verb(row.tool);
-  const running = row.status === "running";
-  return (
-    <Step state={running ? "run" : row.miss ? "miss" : "ok"}>
-      <div className="ct-step__h"><b>{running ? doing : done}</b><span>{object}</span></div>
-      {(row.detail || !running) && (
-        <div className="ct-io">
-          {row.detail && <div><kbd>IN</kbd><p>{bare(row.detail)}</p></div>}
-          {!running && <div><kbd>OUT</kbd><p>{row.result}</p></div>}
-        </div>
-      )}
-    </Step>
-  );
 }
 
 /** a reply as the points it makes: its own lines if it wrote any, else its

@@ -59,7 +59,7 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
   ok("with the works in the chat", await p.locator(".works__pic").count() === Math.min(12, count), await p.locator(".works__pic").count());
   ok("the composer stays in reach", await p.locator(".graph-ci").evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight));
   ok("the picker is gone", await p.locator(".kp").count() === 0);
-  ok("the canvas is narrowed", (await p.locator(".graph-ci__scope").innerText()).toLowerCase().includes("rilke"));
+  ok("the canvas is narrowed", (await p.locator(".chatfilters").innerText()).toLowerCase().includes("rilke"));
   const next = await p.locator(".agent-ctas").last().locator("button").allInnerTexts();
   ok("next moves fit the set", next.includes("Another artist") && next.includes("Show everything again") && !next.some((x) => /folder/i.test(x)), next);
   await shot(p, name + "-3-works");
@@ -75,7 +75,7 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
     await say(p, "lonely figures at night"); await pill("Search the whole library").waitFor({ timeout: 15000 });
     ok("a miss inside a filter offers the whole library", true);
     await pill("Search the whole library").click(); await p.waitForTimeout(4500);
-    ok("and that asks again without the filter", asked[1]?.filters.length === 0 && asked[1]?.field.length === 0 && asked[1]?.messages.at(-1).content === "lonely figures at night" && (await p.locator(".graph-ci__scope").innerText()).startsWith("3 found") && await p.locator(".works__pic").count() >= 3, asked[1]);
+    ok("and that asks again without the filter", asked[1]?.filters.length === 0 && asked[1]?.field.length === 0 && asked[1]?.messages.at(-1).content === "lonely figures at night" && /^3 media/i.test(await p.locator(".pill--static").first().innerText()) && await p.locator(".chatfilters").count() === 0 && await p.locator(".works__pic").count() >= 3, asked[1]);
     const undo = p.locator('.msg-acts [aria-label="Undo this exchange"]');
     await undo.click(); await p.waitForTimeout(300); await undo.click(); await p.waitForTimeout(400);
     if (await pill("Look in the museums").count()) {
@@ -87,7 +87,7 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
   }
   await p.locator('.msg-acts [aria-label="Undo this exchange"]').click();
   await p.waitForTimeout(500);
-  ok("undo gives the canvas back too", await p.locator('.graph-ci__scope [aria-label="Stop narrowing"]').count() === 0);
+  ok("undo gives the canvas back too", await p.locator(".chatfilters").count() === 0);
   if (name === "phone") { ok("no errors", !p.errors.length, p.errors); await p.context().close(); continue; }
 
   /* narrow, then pick inside what is showing */
@@ -108,7 +108,7 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
   ok("the X holds its corner when the panel scrolls", scrolled > 50 && after.dy === before.dy && after.dx === before.dx && after.hit && after.dy < 20, { scrolled, before, after });
   await shot(p, name + "-5-x-scrolled");
   await say(p, "show everything again"); await p.waitForTimeout(700);
-  ok("“show everything again” clears the filters", await p.locator('.graph-ci__scope [aria-label="Stop narrowing"]').count() === 0);
+  ok("“show everything again” clears the filters", await p.locator(".chatfilters").count() === 0);
   await say(p, "more like this"); await p.waitForTimeout(900);
   ok("“more like this” uses the open image", /^\d+ .*like “/.test(await last(p)) && await p.locator(".works__pic").count() > 0, await last(p));
   await p.locator(".inspector__x:not(.inspector__back)").click(); await p.waitForTimeout(300);
