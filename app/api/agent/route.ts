@@ -1204,7 +1204,7 @@ export async function POST(req: Request) {
       "\n- Candidates can NEVER be filed into a folder — propose_folder files LIBRARY images only, and acquiring outside finds into the library is not built yet ANYWHERE, the local build included. If asked to keep or file candidates: gather them onto the light table, say filing outside finds is not possible yet, and point at Copy log as the record. Never imply another build or place could file them." +
       probeLedgerBrief()
     : historianOff
-      ? "\n\nThe Research skill is switched off in Agents, so you have no outside-search tool this turn. If the human asks to search museums or outside platforms, say Research is switched off and where the switch lives."
+      ? "\n\nThe Research skill is switched off in Agents, so you have no outside-search tool this turn. If the human asks to search museums or outside platforms, do NOT search the library instead and call no tool: your whole answer is that Research is switched off, that its switch is on the Agents page, and an offer to look in their own library."
       : IS_HOSTED_READ_ONLY
       ? "\n\nOutside sources (museum and platform search) are a local-runtime capability and are not available on this hosted archive. If the human asks to search museums or outside platforms, say that plainly."
       : "\n\nNo outside source is connected, and you have no tool for reaching one. If the human asks to search museums or outside platforms, say so plainly and point them to Agents → Connections.";

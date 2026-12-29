@@ -41,6 +41,7 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
   const media = () => p.evaluate(() => document.querySelector(".pill--static").textContent.trim());
   const size = () => p.evaluate(() => { const b = document.querySelector(".graph-below").getBoundingClientRect(), c = [...document.querySelectorAll(".agent-task")].at(-1); return [b.width, b.height, c.offsetWidth].join("/"); });
 
+  await p.locator(".agent-home .ct-who").first().waitFor({ timeout: 10000 }).catch(() => {});
   ok("the intro has its square", await p.locator(".agent-home .ct-who").count() === 1);
   await say("lonely figures at night");
   await p.waitForTimeout(250);
