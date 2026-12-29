@@ -1288,7 +1288,7 @@ export async function POST(req: Request) {
      off as the answer, 3 times in 3. So a plain request for the museums is
      answered here when Research is off. */
   if (historianOff && (wantsOutside || /^\s*(?:please )?search (?:the )?(?:met\b|rijks|cleveland|art institute|europeana|are\.?na|pinterest)/i.test(lastAsk)))
-    return NextResponse.json({
+    return Response.json({
       reply: "Research is switched off, so I can’t search the museums. Its switch is on the Agents page. I can look in your own library instead.",
       toolLog: [], ids: null, proposal: null, sort: null, release: false, picker: null, candidates: null, tagList: null, continuation: {},
     });
