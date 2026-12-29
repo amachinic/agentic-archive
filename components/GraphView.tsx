@@ -2370,6 +2370,18 @@ export default function GraphView({
     logLedger("you", "went back to before “" + m.content + "”");
     composerRef.current?.focus();
   }
+  /* what is going fades first, then the thread ends there. The call goes
+     through a ref so it reads the thread as it is after the fade. */
+  const [leaving, setLeaving] = useState<number | null>(null);
+  const goBackRef = useRef(goBack);
+  goBackRef.current = goBack;
+  function revertTo(i: number) {
+    if (leaving !== null) return;
+    if (promptBusy) stopPrompt(false);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { goBack(i); return; }
+    setLeaving(i);
+    setTimeout(() => { goBackRef.current(i); setLeaving(null); }, 140);
+  }
   function bringBack() {
     if (!aside) return;
     quietRef.current = true;
@@ -2399,6 +2411,9 @@ export default function GraphView({
   /** undo ONE exchange: the last response and its change to the canvas go,
       everything before stays. Files already written to disk stay written. */
   function undoLast() {
+    /* the same as reverting to the last request, so it can be brought back */
+    const i = thread.findLastIndex((x) => x.type === "msg" && x.role === "user");
+    if (i >= 0) { revertTo(i); return; }
     const st = stepsRef.current.pop();
     if (st) restore(st);
   }
@@ -4706,9 +4721,9 @@ export default function GraphView({
                           else card = null;
                         }
                         return (
-                          <article key={"turn" + (t.ask ?? -1)} className="ct-turn">
+                          <article key={"turn" + (t.ask ?? -1)} className={"ct-turn" + (leaving !== null && t.ask !== null && t.ask >= leaving ? " is-leaving" : "")}>
                             {ask?.type === "msg" && t.ask !== null && (
-                              <Ask text={ask.content} files={ask.files} at={ask.at} locked={toolRunning && !promptBusy} onBack={() => goBack(t.ask!)} />
+                              <Ask text={ask.content} files={ask.files} at={ask.at} locked={toolRunning && !promptBusy} onBack={() => revertTo(t.ask!)} />
                             )}
                             {(t.items.length > 0 || live) && (
                               <div className={"ct-atlas" + (live ? " is-working" : worked ? " is-done" : "")}>

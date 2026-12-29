@@ -39,7 +39,7 @@ export function Ask({ text, files, at, onBack, locked }: {
     <div className="ct-you">
       <div className="ct-you__acts">
         {at && <time>{clock(at)}</time>}
-        <button type="button" onClick={onBack} disabled={locked} title="Go back to before this" aria-label="Go back to before this">
+        <button type="button" onClick={onBack} disabled={locked} title="Revert to this message" aria-label="Revert to this message">
           <IconUndo width={16} height={16} />
         </button>
       </div>

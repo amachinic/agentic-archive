@@ -3144,13 +3144,18 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 
 /* your bubble, with the way back to before it */
 .ct-you .chat-msg { min-width: 0; }
-.ct-you__acts { flex: none; display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity var(--motion-duration) var(--motion-ease); }
-.ct-you:hover .ct-you__acts, .ct-you:focus-within .ct-you__acts { opacity: 1; }
-.ct-you__acts time { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-.ct-you__acts button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); cursor: pointer; }
-.ct-you__acts button:hover { color: var(--text-primary); }
+.ct-you__acts { flex: none; display: flex; align-items: center; gap: 4px; }
+.ct-you__acts time { font-size: 12px; color: var(--text-muted); white-space: nowrap; opacity: 0; transition: opacity var(--motion-duration) var(--motion-ease); }
+.ct-you:hover time, .ct-you:focus-within time { opacity: 1; }
+/* reverting: pointing at it dims what would go, pressing it fades that out */
+.ct-turn > .ct-atlas, .ct-turn > .ct-you > .chat-msg { transition: opacity 140ms ease; }
+.ct-turn:has(.ct-you__acts button:not(:disabled):is(:hover, :focus-visible)) > .ct-atlas,
+.ct-turn:has(.ct-you__acts button:not(:disabled):is(:hover, :focus-visible)) ~ .ct-turn > * { opacity: 0.35; }
+.ct-turn.is-leaving > .ct-atlas, .ct-turn.is-leaving > .ct-you > .chat-msg { opacity: 0 !important; }
+.ct-you__acts button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); cursor: pointer; transition: color 140ms ease, background-color 140ms ease; }
+.ct-you__acts button:hover { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 8%, transparent); }
 .ct-you__acts button:disabled { opacity: 0.4; cursor: default; }
-@media (hover: none) { .ct-you__acts { opacity: 1; } .ct-you__acts time { display: none; } }
+@media (hover: none) { .ct-you__acts time { display: none; } }
 .ct-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .ct-you .ct-chips { margin: 2px 0 7px; }
 .ct-chip {

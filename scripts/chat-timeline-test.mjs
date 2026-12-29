@@ -79,9 +79,17 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
   ok("stop stops it", /^Stopped/.test(await p.locator(".ct-say").last().innerText()) && await p.locator('.graph-ci__send[aria-label="Send"]').count() === 1);
   await p.waitForTimeout(700);
   await shot("4-line");
-  const back = p.locator('[aria-label="Go back to before this"]');
+  const back = p.locator('[aria-label="Revert to this message"]');
   ok("every request has its way back", await back.count() === 3);
-  await back.nth(1).click({ force: true }); await p.waitForTimeout(500);
+  ok("in view without hovering", await p.evaluate(() => [...document.querySelectorAll(".ct-you__acts")].every((e) => getComputedStyle(e).opacity === "1")));
+  await p.waitForTimeout(300);
+  if (await p.evaluate(() => matchMedia("(hover: hover)").matches)) {
+    await back.nth(1).hover(); await p.waitForTimeout(300);
+    ok("pointing at it dims what would go, and only that", await p.evaluate(() => { const o = [...document.querySelectorAll(".ct-turn > .ct-atlas")].map((e) => +getComputedStyle(e).opacity); return o.length === 3 && o[0] === 1 && o[1] < 0.5 && o[2] < 0.5; }));
+    await shot("4b-dims");
+  }
+  await back.nth(1).click(); await p.waitForTimeout(700);
+  ok("the last reply left is in view", await p.evaluate(() => { const s = document.querySelector(".chatscroll").getBoundingClientRect(), r = document.querySelector(".ct-turn:last-of-type").getBoundingClientRect(); return r.bottom > s.top && r.top < s.bottom; }));
   ok("going back ends the chat just before it", await p.locator(".ct-turn").count() === 1);
   ok("puts the canvas back", /^3 /.test(await media()) && await p.locator(".chatfilters").count() === 0, await media());
   ok("and the words in the box", await p.inputValue(".graph-ci__text") === "rilke");
@@ -102,7 +110,7 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
   await p.locator(".histpill").click(); await p.waitForTimeout(500);
   await p.locator(".chat-hist__row").first().click(); await p.waitForTimeout(900);
   ok("kept in History, image and all", await p.locator(".ct-turn").count() === n && await p.locator(".ct-you .ct-chip img").count() === 1, await p.locator(".ct-turn").count());
-  await p.locator('.ct-you [aria-label="Go back to before this"]').nth(1).click({ force: true }); await p.waitForTimeout(400);
+  await p.locator('.ct-you [aria-label="Revert to this message"]').nth(1).click({ force: true }); await p.waitForTimeout(400);
   ok("and going back still works there", await p.locator(".ct-turn").count() === 1 && /^3 /.test(await media()), await media());
   ok("no errors", !errs.length, errs);
   await ctx.close();
