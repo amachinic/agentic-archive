@@ -1284,6 +1284,14 @@ export async function POST(req: Request) {
      panel that did not change. It goes back once with that said; a request
      that plainly asks for an outside search and still gets none is told so. */
   const wantsOutside = /^\s*(?:refine the outside search|search the museums)/i.test(lastAsk);
+  /* Told in the prompt, the model still searched the library and passed that
+     off as the answer, 3 times in 3. So a plain request for the museums is
+     answered here when Research is off. */
+  if (historianOff && (wantsOutside || /^\s*(?:please )?search (?:the )?(?:met\b|rijks|cleveland|art institute|europeana|are\.?na|pinterest)/i.test(lastAsk)))
+    return NextResponse.json({
+      reply: "Research is switched off, so I can’t search the museums. Its switch is on the Agents page. I can look in your own library instead.",
+      toolLog: [], ids: null, proposal: null, sort: null, release: false, picker: null, candidates: null, tagList: null, continuation: {},
+    });
   const canSearch = tools.some((t) => t.function.name === "search_outside");
   let sentBack = false;
   const unsearched = () => canSearch && !toolLog.some((t) => t.tool === "search_outside");
