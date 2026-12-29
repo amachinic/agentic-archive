@@ -1912,9 +1912,9 @@ export default function GraphView({
         ctx.moveTo(ax, ay);
         ctx.bezierCurveTo(ax + dir * k, ay, bx - dir * k, by, bx, by);
         /* the wire under the cursor answers in the active interaction color */
-        ctx.lineWidth = (isHover ? 1.8 : 1) / Math.max(0.6, s.scale);
+        ctx.lineWidth = (isHover ? 1.4 : 0.7) / Math.max(0.6, s.scale);
         ctx.strokeStyle = isHover ? accent : lineCol;
-        ctx.globalAlpha = isHover ? 0.95 : (0.3 + e.score * 0.3) * Math.min(fa, fb);
+        ctx.globalAlpha = isHover ? 0.95 : (0.24 + e.score * 0.22) * Math.min(fa, fb);
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
