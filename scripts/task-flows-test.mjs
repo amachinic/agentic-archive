@@ -63,6 +63,28 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
   const next = await p.locator(".agent-ctas").last().locator("button").allInnerTexts();
   ok("next moves fit the set", next.includes("Another artist") && next.includes("Show everything again") && !next.some((x) => /folder/i.test(x)), next);
   await shot(p, name + "-3-works");
+  /* the two moves that ask the agent, with the agent answered here */
+  if (name === "dark") {
+    const asked = [];
+    await p.route(/\/api\/agent$/, async (r) => {
+      const b = r.request().postDataJSON(); asked.push(b);
+      const hit = b.filters.length === 0;
+      await r.fulfill({ json: { reply: hit ? "3 images." : "Nothing here.", toolLog: [{ tool: "search_library", args: { query: "x" }, result: JSON.stringify({ count: hit ? 3 : 0 }) }], ids: hit ? [1, 2, 3] : null, sort: null, release: false } });
+    });
+    const pill = (t) => p.locator(".agent-ctas").last().locator("button", { hasText: t });
+    await say(p, "lonely figures at night"); await pill("Search the whole library").waitFor({ timeout: 15000 });
+    ok("a miss inside a filter offers the whole library", true);
+    await pill("Search the whole library").click(); await p.waitForTimeout(4500);
+    ok("and that asks again without the filter", asked[1]?.filters.length === 0 && asked[1]?.field.length === 0 && asked[1]?.messages.at(-1).content === "lonely figures at night" && await p.locator(".chatfilters__chip").count() === 0 && await p.locator(".works__pic").count() >= 3, asked[1]);
+    const undo = p.locator('.msg-acts [aria-label="Undo this exchange"]');
+    await undo.click(); await p.waitForTimeout(300); await undo.click(); await p.waitForTimeout(400);
+    if (await pill("Look in the museums").count()) {
+      await pill("Look in the museums").click(); await p.waitForTimeout(600);
+      ok("“Look in the museums” asks for that artist", /museums for rainer maria rilke/i.test(asked[2]?.messages.at(-1).content ?? ""), asked[2]?.messages.at(-1));
+      await p.waitForTimeout(3500); await undo.click(); await p.waitForTimeout(400);
+    }
+    await p.unroute(/\/api\/agent$/);
+  }
   await p.locator('.msg-acts [aria-label="Undo this exchange"]').click();
   await p.waitForTimeout(500);
   ok("undo gives the canvas back too", await p.locator(".chatfilters__chip").count() === 0);

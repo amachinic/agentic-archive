@@ -235,6 +235,7 @@ const ctaIcon = (key: string): IconFn | null =>
     : /^(?:pick|only|within):/.test(key) ? (key.startsWith("pick:artist") ? IconAgent : IconTag)
     : key.startsWith("like:") ? IconSparkle
     : key.startsWith("outside:") ? IconSearch
+    : key.startsWith("whole:") ? IconSearch
     : key === "lift" ? IconRefresh
     : CTA_ICON[key] ?? null;
 
@@ -2517,6 +2518,9 @@ export default function GraphView({
   /* ---- the archetype flows. Conversation, home CTAs, the "/" palette and
      contextual triggers all dispatch here ---- */
   async function dispatchCta(key: string, label: string) {
+    /* these two are questions for the agent, asked for you */
+    if (key.startsWith("whole:")) { retireCtas(); void sendPrompt(key.slice(6), true); return; }
+    if (key.startsWith("outside:")) { retireCtas(); void sendPrompt("Search the museums for " + key.slice(8)); return; }
     pushStep({ kind: "cta", key, label });
     setThread((t) => [...t, { type: "msg", role: "user", content: label }]);
     retireCtas();
@@ -2953,7 +2957,11 @@ export default function GraphView({
     }
   }
 
-  async function sendPrompt(override?: string) {
+  /** whole: ask the same thing of the entire library, dropping whatever
+      narrows it now (a search that found nothing inside a filter) */
+  async function sendPrompt(override?: string, whole = false) {
+    const tagsNow = whole ? [] : filterTags;
+    const qNow = whole ? "" : effectiveQ;
     const text = (override ?? draft).trim();
     if (!text || promptBusy) return;
     if (text.startsWith("/")) {
@@ -2970,9 +2978,10 @@ export default function GraphView({
       terms: keyterms, narrowed: narrowedNow,
       selected: selected === null ? null : { id: selected, artist: selectedArtist },
     });
-    if (task) { setDraft(""); void dispatchCta(task, text); return; }
+    if (task && !whole) { setDraft(""); void dispatchCta(task, text); return; }
     lastQueryRef.current = text;
     pushStep({ kind: "prompt", text });
+    if (whole) { setFilterTags([]); setPromptIds(null); setSearchQ(""); setAppliedQ(""); }
     retireCtas();
     const history = [...historyOf(thread), { role: "user" as const, content: text }];
     setThread((t) => [...t, { type: "msg", role: "user", content: text }]);
@@ -2988,11 +2997,11 @@ export default function GraphView({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: history, field: fieldIds(), historian: historianEnabled(), agents: agentSwitches(), mute: mutedSources(),
+          messages: whole ? [{ role: "user", content: text }] : history, field: whole ? [] : fieldIds(), historian: historianEnabled(), agents: agentSwitches(), mute: mutedSources(),
           /* the keyterms standing on the field. The ids above already arrive
              narrowed by them, so without this the agent answers from inside
              a box it cannot see the walls of. */
-          filters: filterTags,
+          filters: tagsNow,
           /* the image open in the image panel: what "this one" means */
           selected,
           continuation: continuationRef.current,
@@ -3055,7 +3064,7 @@ export default function GraphView({
       const tags = d.tagList ? { ids: Array.isArray(d.tagList.ids) ? (d.tagList.ids as number[]) : null } : null;
       /* what it found, as the canvas will show it: standing filters still cut */
       const found = Array.isArray(d.ids) && d.ids.length && !d.release ? (d.ids as number[]) : null;
-      const inView = found ? new Set(setFor(filterTags, found, effectiveQ).map((n) => n.id)) : null;
+      const inView = found ? new Set(setFor(tagsNow, found, qNow).map((n) => n.id)) : null;
       const works = found ? found.filter((id) => inView!.has(id)) : [];
       setThread((it) => [...it, { type: "msg", role: "assistant", content: d.reply, ...(tags ? { tags } : works.length ? { works } : {}) }]);
       if (tags) logLedger("curator", "opened the tag list");
@@ -3099,11 +3108,15 @@ export default function GraphView({
       } else if (found && !d.proposal) {
         const hidden = found.length - works.length;
         nextFor(raw.nodes.filter((n) => inView!.has(n.id)), {
-          tags: filterTags,
+          tags: tagsNow,
           extra: hidden > 0 ? [{ key: "lift", label: "Show all " + found.length + ", without the filters" }] : [],
         });
       } else if (!d.proposal) {
-        pushCtas(narrowedNow && !d.release
+        /* nothing found inside a filter is not nothing in the library */
+        const missed = toolLog.some((t) => /^(?:search_library|filter_by_terms)$/.test(t.tool) && /"count":0\b/.test(t.result));
+        pushCtas(narrowedNow && !whole && missed
+          ? [{ key: "whole:" + text, label: "Search the whole library" }, CTA_META["post-release"]]
+          : narrowedNow && !whole && !d.release
           ? [CTA_META.filter, CTA_META.sort, CTA_META["post-release"]]
           : [CTA_META.find, CTA_META.artists, CTA_META.filter]);
       }

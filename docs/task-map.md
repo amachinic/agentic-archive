@@ -17,7 +17,7 @@ sentences all use the same keys.
 | See the tags | "list the tags", `/tags` | the images showing | tag list | nothing; tap a tag to narrow | |
 | Start over | "show everything again", "reset" | | | clears filters, search, sort and results | find, artists, filter, sort |
 | Go back | undo under the last reply | the state before that exchange | | canvas **and** filters return | |
-| A description | "lonely figures at night" | the images showing, the filters, the open image | agent, task card, then thumbnails | what it found | from the set; "show all N, without the filters" if filters hid some |
+| A description | "lonely figures at night" | the images showing, the filters, the open image | agent, task card, then thumbnails | what it found | from the set; "show all N, without the filters" if filters hid some; "search the whole library" if a filter left nothing |
 | Outside sources | "search the Met for …" | connected sources | light table, refine block | nothing | refine, pull more |
 | File, tag, clean up | `/save`, `/tag`, duplicates | the images showing | proposal card, accept or reject | nothing until you accept | not offered on the read-only copy |
 
