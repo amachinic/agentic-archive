@@ -3028,6 +3028,70 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 .works__pic.is-on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent); }
 .works__more { padding-left: 5px; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
+/* ---- the agents' documentation: its door at the foot of /agents, and the page ---- */
+.agents__docs { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0 0 var(--space-3); }
+.agents__docs h2 { margin: 0 0 4px; font-size: var(--font-heading-sm); font-weight: var(--weight-regular); letter-spacing: var(--tracking-heading); }
+.agents__docs p { margin: 0; font-size: var(--font-body-sm); color: var(--text-secondary); }
+.agents__docs .btn { border-radius: 99px; text-decoration: none; }
+.agents__docs .btn svg { transform: rotate(180deg); }
+.docs__back { padding: 0 10px; margin-left: -10px; }
+.docs {
+  max-width: 1080px; margin: 0 auto; padding: var(--space-5) var(--space-3) 96px;
+  display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 0 var(--space-6, 64px); align-items: start;
+}
+.docs__toc { position: sticky; top: var(--space-5); display: flex; flex-direction: column; gap: 2px; margin-left: -10px; }
+.docs__toc a { padding: 6px 10px; border-radius: var(--radius-md); font-size: 13px; color: var(--text-secondary); text-decoration: none; transition: color var(--motion-duration) var(--motion-ease); }
+.docs__toc a:hover { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 6%, transparent); }
+.docs__body { display: flex; flex-direction: column; gap: 56px; min-width: 0; font-size: var(--font-body-sm); line-height: 1.55; color: var(--text-secondary); }
+.docs__body h2 { margin: 0 0 10px; font-size: var(--font-heading-lg); font-weight: var(--weight-regular); letter-spacing: var(--tracking-heading); line-height: 1.2; color: var(--text-primary); }
+.docs__body .docs__up { display: none; align-items: center; gap: 7px; margin-bottom: 18px; padding: 6px 0; color: var(--text-secondary); text-decoration: none; }
+.docs__intro p { margin: 0; max-width: 60ch; font-size: var(--font-body-md); }
+.docs section { scroll-margin-top: var(--space-4); }
+.docs h3 { margin: 0 0 14px; font-size: var(--font-heading-sm); font-weight: var(--weight-regular); letter-spacing: var(--tracking-heading); color: var(--text-primary); }
+.docs section > p { margin: -6px 0 14px; max-width: 68ch; }
+.docs b { font-weight: 400; color: var(--text-primary); }
+.docs__body a { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.docs__body a:hover { text-decoration-color: currentColor; }
+.docs ul, .docs ol { list-style: none; margin: 0; padding: 0; }
+.docs__lenses li { display: grid; grid-template-columns: 22px 116px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--border); }
+.docs__lenses .agentcard__auto { margin: 0; }
+.docs__does i { font-style: normal; color: var(--text-muted); }
+/* the steps on one line with a square each, as the chat draws a conversation */
+.docs__steps li { position: relative; display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 14px; padding: 0 0 16px 22px; }
+.docs__steps li:last-child { padding-bottom: 0; }
+.docs__steps li::before { content: ""; position: absolute; left: 3px; top: 18px; bottom: -4px; width: 1px; background: color-mix(in srgb, var(--text-primary) 20%, transparent); }
+.docs__steps li:last-child::before { display: none; }
+.docs__steps li::after { content: ""; position: absolute; left: 0; top: 7px; width: 7px; height: 7px; background: var(--text-muted); }
+.docs__steps li:last-child::after { background: var(--processing-accent, #7ebb1c); }
+.docs table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.docs th { padding: 0 14px 8px 0; text-align: left; font-family: var(--font-mono); font-size: 10px; font-weight: 400; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.docs td { padding: 10px 14px 10px 0; border-top: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+.docs td:first-child { color: var(--text-primary); }
+.docs th:nth-child(1) { width: 33%; }
+.docs th:nth-child(3) { width: 25%; }
+.docs__cmds td:nth-child(1) { width: 110px; }
+.docs__cmds td:nth-child(2) { width: 36%; color: var(--text-primary); }
+.docs code { font-family: var(--font-mono); font-size: 12px; color: var(--text-primary); }
+.docs small { display: block; margin-top: 2px; font-size: 12px; color: var(--text-muted); }
+.docs__full { display: inline-block; margin-left: 8px; padding: 2px 6px 1px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
+.docs__limits li { padding: 10px 0; border-top: 1px solid var(--border); }
+@media (max-width: 860px) {
+  .docs { display: block; padding: var(--space-3) var(--space-2) 72px; }
+  .docs__toc { display: none; }
+  .docs__body .docs__up { display: inline-flex; }
+  .docs__body { gap: 44px; }
+  .docs__lenses li { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .docs__does { grid-column: 2 / -1; grid-row: 2; margin-top: -8px; }
+  .docs__steps li { display: block; }
+  .docs__steps b { display: block; }
+  .docs table, .docs tbody, .docs tr, .docs td { display: block; width: auto; }
+  .docs thead { display: none; }
+  .docs tr { padding: 10px 0; border-top: 1px solid var(--border); }
+  .docs td, .docs__cmds td:nth-child(n) { padding: 0; border: 0; width: auto; }
+  .docs td[data-k]::before { content: attr(data-k) ": "; color: var(--text-muted); }
+  .agents__docs { flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+}
+
 /* ---- the conversation on one line (components/ChatTimeline.tsx) ----
    A turn is your bubble, then one ATLAS holding everything it answered. A
    line down the left joins each ATLAS to the next, a square beside each.

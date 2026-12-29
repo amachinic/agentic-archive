@@ -285,7 +285,7 @@ export default function Sidebar({
           <div className="nav-group__title"><span className="mono-label">Agents</span></div>
           <Link
             href="/agents"
-            className={"nav-item" + (pathname === "/agents" ? " is-active" : "")}
+            className={"nav-item" + (pathname === "/agents" || pathname === "/agents/docs" ? " is-active" : "")}
             title="Agent settings"
             aria-label="Agent settings"
             aria-current={pathname === "/agents" ? "page" : undefined}

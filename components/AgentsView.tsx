@@ -10,9 +10,10 @@
 */
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import ArchetypePix, { type PixMode } from "./ArchetypePix";
 import GlyphLoader from "./GlyphLoader";
-import { IconCaret } from "./icons";
+import { IconArrowLeft, IconCaret } from "./icons";
 
 type Archetype = {
   key: string;
@@ -163,6 +164,14 @@ export default function AgentsView() {
             </div>
           </div>
         ))}
+      </div>
+
+      <div className="agents__docs">
+        <div>
+          <h2>Documentation</h2>
+          <p>How a request runs, what you can ask, the tools and their limits.</p>
+        </div>
+        <Link href="/agents/docs" className="btn">Read the docs<IconArrowLeft width={13} height={13} /></Link>
       </div>
     </div>
   );

@@ -17,6 +17,7 @@
 */
 
 import { REPO_URL } from "@/lib/runtime";
+import { COMMANDS } from "@/lib/commands";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { TAXONOMY } from "@/lib/taxonomy";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -189,17 +190,6 @@ type OutRow = { icon: "folder" | "foldercheck" | "drive" | "check"; text: string
 /* every door into the agent — conversation, home CTAs, the "/" palette,
    contextual triggers — routes into the same keyed actions, so the doors
    can never drift apart */
-const COMMANDS = [
-  { cmd: "/find", key: "find", label: "Find something", hint: "search the library, re-form the field", arch: "curator" },
-  { cmd: "/artists", key: "pick:artist:auto", label: "Browse the artists", hint: "every artist, A to Z, with a search", arch: "curator" },
-  { cmd: "/filter", key: "filter", label: "Filter by keyterm", hint: "a category, then a keyterm in it", arch: "curator" },
-  { cmd: "/tags", key: "tags", label: "List the tags", hint: "every keyterm on the field, by kind", arch: "curator" },
-  { cmd: "/sort", key: "sort", label: "Sort the canvas", hint: "re-order the spiral by colour or light", arch: "curator" },
-  { cmd: "/tag", key: "tag", label: "Tag my new images", hint: "keyterms for the un-analyzed", arch: "archivist" },
-  { cmd: "/save", key: "save", label: "Save a folder", hint: "keep digital, mirror to disk, or both", arch: "media manager" },
-  { cmd: "/ledger", key: "timeline", label: "Ledger", hint: "everything done, in order", arch: "atlas" },
-];
-
 /* Every tool the panel can show, attributed to the lens doing it and spoken
    as a task rather than a call: "task" while it runs, "done" once it has.
    A step leads with the lens's own ident — ArchetypePix verb while running,
