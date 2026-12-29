@@ -153,7 +153,9 @@ export function points(text: string): string[] {
       else out.push(p);
     }
   }
-  return out;
+  /* "The field now shows them" is what the canvas is already saying */
+  const worth = out.filter((l) => !/^the (?:field|canvas) (?:now |currently )?(?:shows|displays|holds)\b/i.test(l));
+  return worth.length ? worth : out;
 }
 
 /** read an image here in the browser: its size, a small picture to keep with

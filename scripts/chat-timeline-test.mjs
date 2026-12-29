@@ -56,7 +56,7 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
   await p.waitForTimeout(2400);
   ok("and leaves plain text behind", await p.locator(".ct-w, .ct-late").count() === 0);
   ok("a line for each step that found something", JSON.stringify(await p.locator(".ct-work .ct-more").allInnerTexts()) === JSON.stringify(["Found 303 images for “solitary figure”", "Narrowed to 3 images by solitary and figure"]), await p.locator(".ct-work .ct-more").allInnerTexts());
-  ok("then the answer, first line and three facts", await p.locator(".ct-msg .ct-say").count() === 1 && await p.locator(".ct-msg .ct-more").count() === 3);
+  ok("then the answer and its facts, without the line that only says the canvas shows them", await p.locator(".ct-msg .ct-say").count() === 1 && await p.locator(".ct-msg .ct-more").count() === 2);
   ok("with what it found", await p.locator(".works__pic").count() === 3);
   ok("one ATLAS to a turn, a square level with each", await p.evaluate(() => { const w = [...document.querySelectorAll(".ct-who")]; return w.length === 2 && w.every((e) => { const c = getComputedStyle(e, "::after"); return c.width === "7px" && c.borderRadius === "0px"; }); }));
   ok("green once the work is done", await p.evaluate(() => getComputedStyle(document.querySelector(".ct-atlas > .ct-who"), "::after").backgroundColor) === "rgb(126, 187, 28)");
