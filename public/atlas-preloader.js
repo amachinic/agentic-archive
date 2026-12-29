@@ -99,13 +99,117 @@
 
   var GRID = 80;
   var SIZE = 240;
-  var STEP = 95;
+  var STEP = 190;
   var dpr = (window.devicePixelRatio || 1) >= 1.5 ? 2 : 1;
-  canvas.width = SIZE * dpr;
-  canvas.height = SIZE * dpr;
-  var ctx = canvas.getContext("2d");
+  /* The mark is drawn on a sheet of its own, with room round it for the blur
+     to fall off in, and shown through the lens below. */
+  var PAD = 48;
+  var FULL = (SIZE + PAD * 2) * dpr;
+  var sheet = document.createElement("canvas");
+  sheet.width = FULL;
+  sheet.height = FULL;
+  var ctx = sheet.getContext("2d");
   if (!ctx) return;
   ctx.scale(dpr, dpr);
+  ctx.translate(PAD, PAD);
+
+  function fit(el) {
+    el.width = FULL;
+    el.height = FULL;
+    el.style.width = el.style.height = FULL / dpr + "px";
+  }
+  fit(canvas);
+
+  /* ---- the lens ----
+     A gaussian blur in two passes, across then down. It is a little stronger
+     away from the middle, so the mark comes into focus from its centre out.
+     Where WebGL is missing or lost the sheet is shown as it is. */
+  function makeLens() {
+    var gl = canvas.getContext("webgl", { alpha: true, antialias: false, premultipliedAlpha: true });
+    if (!gl) return null;
+    var program = gl.createProgram();
+    [[gl.VERTEX_SHADER,
+      "attribute vec2 p; varying vec2 uv; void main(){ uv = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }"],
+    [gl.FRAGMENT_SHADER,
+      "precision highp float; varying vec2 uv; uniform sampler2D t; uniform vec2 d; uniform float s;" +
+      "void main(){" +
+      "  float w = s * (.75 + .9 * smoothstep(0., .5, distance(uv, vec2(.5))));" +
+      "  if (w < .2) { gl_FragColor = texture2D(t, uv); return; }" +
+      "  vec4 sum = vec4(0.); float all = 0.;" +
+      "  for (int i = -12; i <= 12; i++) {" +
+      "    float x = float(i) / 12. * 2.6; float g = exp(-.5 * x * x);" +
+      "    sum += texture2D(t, uv + d * x * w) * g; all += g;" +
+      "  }" +
+      "  gl_FragColor = sum / all;" +
+      "}"]].forEach(function (part) {
+      var shader = gl.createShader(part[0]);
+      gl.shaderSource(shader, part[1]);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    });
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    var at = gl.getAttribLocation(program, "p");
+    gl.enableVertexAttribArray(at);
+    gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+    var dir = gl.getUniformLocation(program, "d");
+    var strength = gl.getUniformLocation(program, "s");
+    function texture() {
+      var tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return tex;
+    }
+    var source = texture();
+    var half = texture();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FULL, FULL, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    var buffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, half, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return null;
+    gl.viewport(0, 0, FULL, FULL);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    return function (blur) {
+      gl.bindTexture(gl.TEXTURE_2D, source);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
+      gl.uniform1f(strength, blur * dpr);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+      gl.uniform2f(dir, 1 / FULL, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindTexture(gl.TEXTURE_2D, half);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.uniform2f(dir, 0, 1 / FULL);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+  }
+
+  /* a canvas that has held WebGL can never be drawn on flat: swap it */
+  function flat() {
+    var next = canvas.cloneNode(false);
+    fit(next);
+    canvas.replaceWith(next);
+    canvas = next;
+    var out = canvas.getContext("2d");
+    return function () {
+      if (!out) return;
+      out.clearRect(0, 0, FULL, FULL);
+      out.drawImage(sheet, 0, 0);
+    };
+  }
+  var lens = null;
+  if (!reduced) {
+    try { lens = makeLens(); } catch (error) { lens = null; }
+    if (lens) canvas.addEventListener("webglcontextlost", function () { show = flat(); show(0); }, { once: true });
+  }
+  root.dataset.atlasLens = lens ? "webgl" : "flat";
+  var show = lens || flat();
 
   function markCanvas(resolution) {
     var mark = document.createElement("canvas");
@@ -146,13 +250,18 @@
   function drawCellsLayer(progress, step, closeT, introT, grid, layerAlpha) {
     var targets = targetsByGrid[grid];
     var cell = SIZE / grid;
-    var gap = Math.max(1, Math.round(cell * 0.18)) * (1 - closeT);
-    var radius = Math.max(1, Math.round(cell * 0.22)) * (1 - closeT);
+    /* the same share of every cell, or the finer grids come out darker */
+    var gap = cell * 0.18 * (1 - closeT);
+    var radius = cell * 0.22 * (1 - closeT);
     ctx.fillStyle = "#f0f0f0";
     for (var i = 0; i < grid * grid; i += 1) {
       var row = Math.floor(i / grid);
       var col = i % grid;
-      var noise = reduced ? 0 : (0.05 + hash(i, step) * 0.62) * (1 - 0.35 * progress);
+      /* each cell glides to its next value instead of jumping to it */
+      var beat = Math.floor(step);
+      var glide = easeInOut(step - beat);
+      var noise = reduced ? 0
+        : (0.05 + (hash(i, beat) * (1 - glide) + hash(i, beat + 1) * glide) * 0.62) * (1 - 0.35 * progress);
       var alpha = noise + (targets[i] - noise) * progress;
       if (introT < 1) {
         var coarse = LADDER[0];
@@ -177,29 +286,40 @@
   }
 
   var tmp = document.createElement("canvas");
-  function drawResolution(amount) {
+  /* over: how much of it lies over what is already drawn; none clears first */
+  function drawResolution(amount, over) {
     var resolution = Math.min(HIRES, Math.round(GRID * Math.pow(HIRES / GRID, amount)));
     tmp.width = resolution;
     tmp.height = resolution;
     var tmpCtx = tmp.getContext("2d");
     tmpCtx.imageSmoothingEnabled = true;
     tmpCtx.drawImage(hi, 0, 0, resolution, resolution);
-    ctx.clearRect(0, 0, SIZE, SIZE);
-    ctx.imageSmoothingEnabled = resolution >= HIRES;
+    if (over === undefined) ctx.clearRect(0, 0, SIZE, SIZE);
+    else ctx.globalAlpha = over;
+    /* through the lens the edge sharpens softly; shown flat, it steps */
+    ctx.imageSmoothingEnabled = !!lens || resolution >= HIRES;
     ctx.drawImage(tmp, 0, 0, SIZE, SIZE);
+    ctx.globalAlpha = 1;
   }
 
   var easeOutCubic = function (x) { return 1 - Math.pow(1 - x, 3); };
   var easeInOut = function (x) {
     return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
   };
-  var LAND_MS = 350;
-  var CLOSE_MS = 110;
-  var REFINE_MS = 520;
+  var LAND_MS = 80;
+  var CLOSE_MS = 480;
+  var REFINE_MS = 420;
   var HOLD_MS = 600;
   var INTRO_MS = 700;
   var COUNT_MS = reduced ? 0 : 2100;
-  var TRAN_MS = 130;
+  var TRAN_MS = 220;
+  /* the blur, in pixels: how soft it arrives, and how soft it stays while
+     the cells gather. It lifts a little at each finer grid, to hide the
+     change, and is gone once the mark is whole. */
+  var BLUR_IN = 13;
+  var BLUR_HELD = 3.2;
+  var BLUR_LIFT = 1.6;
+  var heldBlur = BLUR_HELD;
   var shownPct = 0;
   var doneAt = null;
   var bornAt = null;
@@ -231,6 +351,24 @@
     if (root.dataset.atlasBoot !== "loading") return;
     raf = window.requestAnimationFrame(frame);
     if (bornAt === null) bornAt = now;
+    paint(now);
+    show(blurAt(now));
+  }
+
+  function blurAt(now) {
+    if (doneAt === null) {
+      var arrive = easeOutCubic(Math.min(1, (now - bornAt) / (INTRO_MS * 1.5)));
+      var lift = rungT0 === null ? 0 : Math.sin(Math.PI * Math.min(1, (now - rungT0) / TRAN_MS));
+      heldBlur = BLUR_IN + (BLUR_HELD * (1 - 0.35 * shownPct / 100) - BLUR_IN) * arrive + BLUR_LIFT * lift;
+      return heldBlur;
+    }
+    /* one long pull into focus, across the cells closing up and the edge
+       sharpening, so neither is seen as a step */
+    var focus = Math.min(1, (now - doneAt) / (LAND_MS + CLOSE_MS + REFINE_MS));
+    return heldBlur * (1 - easeInOut(focus));
+  }
+
+  function paint(now) {
     var introT = reduced ? 1 : Math.min(1, (now - bornAt) / INTRO_MS);
 
     if (doneAt === null) {
@@ -259,7 +397,7 @@
         rungT0 = now;
       }
       var p = shownPct / 100;
-      var step = Math.floor(now / STEP);
+      var step = (now - bornAt) / STEP;
       ctx.clearRect(0, 0, SIZE, SIZE);
       if (rungT0 !== null) {
         var transition = easeInOut(Math.min(1, (now - rungT0) / TRAN_MS));
@@ -281,7 +419,10 @@
       drawCellsLayer(1, 0, 0, 1, GRID, 1);
     } else if (elapsed < LAND_MS + CLOSE_MS) {
       ctx.clearRect(0, 0, SIZE, SIZE);
-      drawCellsLayer(1, 0, easeOutCubic((elapsed - LAND_MS) / CLOSE_MS), 1, GRID, 1);
+      /* the whole mark fades in over its cells. Closing the gaps themselves
+         ended in a visible step, where rounded cells became square ones. */
+      drawCellsLayer(1, 0, 0, 1, GRID, 1);
+      drawResolution(0, easeInOut((elapsed - LAND_MS) / CLOSE_MS));
     } else if (elapsed < LAND_MS + CLOSE_MS + REFINE_MS) {
       drawResolution(easeInOut((elapsed - LAND_MS - CLOSE_MS) / REFINE_MS));
     } else {
@@ -292,6 +433,7 @@
 
   if (reduced) {
     drawResolution(1);
+    show(0);
     reducedTimer = window.setInterval(function () {
       if (root.dataset.atlasBoot !== "loading") {
         window.clearInterval(reducedTimer);
