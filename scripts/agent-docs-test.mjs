@@ -22,7 +22,7 @@ await Promise.all([["dark", 1500, 940], ["light", 1500, 940], ["phone", 390, 844
   await cta.click(); await p.waitForURL("**/agents/docs"); await p.locator(".docs").waitFor(); await p.waitForTimeout(500);
   const tools = (await p.locator("#tools code").allInnerTexts()).sort();
   ok(v + ": it lists the agent's own tools, all of them", JSON.stringify(tools) === JSON.stringify(real), [tools, real]);
-  ok(v + ": nothing runs off the side", await p.evaluate(() => { const m = document.querySelector("main.pane"); return m.scrollWidth <= m.clientWidth && [...document.querySelectorAll(".docs *")].every((e) => e.getBoundingClientRect().right <= innerWidth + 1); }));
+  ok(v + ": nothing runs off the side", await p.evaluate(() => { const m = document.querySelector("main.pane"); return m.scrollWidth <= m.clientWidth && [...document.querySelectorAll(".docs *")].every((e) => e.closest(".skt-agents") /* a row that scrolls */ || e.getBoundingClientRect().right <= innerWidth + 1); }));
   if (OUT) { const h = await p.evaluate(() => { const m = document.querySelector("main.pane"); return m.scrollHeight + 200; }); await p.setViewportSize({ width, height: h }); await p.waitForTimeout(300); await p.screenshot({ path: OUT + "/docs-" + v + "-1-page.png" }); await p.setViewportSize({ width, height }); }
   /* the demos: every step has its picture, in this theme; choosing a step stops the show */
   const t = v === "light" ? "light" : "dark", want = [];
@@ -42,7 +42,7 @@ await Promise.all([["dark", 1500, 940], ["light", 1500, 940], ["phone", 390, 844
   await p.locator(".demo__play").first().click(); await p.locator(".demo__stage").first().scrollIntoViewIfNeeded(); const at = () => p.locator(".demo").first().locator(".demo__steps button.is-on").innerText(); const was = await at(); await p.waitForTimeout(4300);
   ok(v + ": and Play walks on", await at() !== was, was);
   const words = (await p.locator("main.pane").innerText()) + (await (await fetch(BASE + "/agents")).text());
-  ok(v + ": one word for them, skills", !/archetype(?!Pix)|\blens(es)?\b|subagent|multi-agent/i.test(words.replace(/<script[\s\S]*?<\/script>/g, "")), words.match(/.{30}(archetype|lens|subagent|multi-agent).{20}/i)?.[0]);
+  ok(v + ": one word for them, skills", !/archetype(?!Pix)|\blens(es)?\b(?!_)|subagent|multi-agent/i.test(words.replace(/<script[\s\S]*?<\/script>/g, "")), words.match(/.{30}(archetype|lens|subagent|multi-agent).{20}/i)?.[0]);
   if (v !== "phone") { await p.locator(".docs__toc a", { hasText: "Tools" }).click(); await p.waitForTimeout(700); ok(v + ": the contents jump to their section", await p.evaluate(() => { const y = document.querySelector("#tools").getBoundingClientRect().top; return y > 40 && y < 200; }), await p.evaluate(() => document.querySelector("#tools").getBoundingClientRect().top)); }
   await p.locator(v === "phone" ? ".docs__up" : ".docs__back").click({ timeout: 4000 }); await p.waitForURL(/\/agents$/);
   ok(v + ": and there is a way back", true);

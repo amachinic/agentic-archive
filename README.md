@@ -24,19 +24,19 @@ Agentic Archive helps designers, art directors, photographers, and visual resear
 
 ## One agent, four skills
 
-Atlas is one agent with four skills. A skill is a group of its tools with one job and one limit, not a second agent, and each can be switched off. They share the same vocabulary, palettes, fingerprints, working set, and visible activity history.
+Atlas is one agent with four skills. A skill is something it can do, with one job and one limit, and each can be switched off. Roles such as Archivist or Critic are names for agents. What each skill contains, what works today and what could be built next is the skill tree: [`lib/skills.ts`](lib/skills.ts), drawn in the app's documentation and by `/skills` in the chat. They share the same vocabulary, palettes, fingerprints, working set, and visible activity history.
 
 ```mermaid
 flowchart LR
     Human[Human direction] --> Atlas[Atlas, the agent]
-    Atlas --> Archivist[Archivist<br/>names and describes]
-    Atlas --> Curator[Curator<br/>finds and arranges]
-    Atlas --> Historian[Historian<br/>searches beyond the archive]
-    Atlas --> Manager[Media Manager<br/>files and exports]
-    Archivist --> Data[(Shared vocabulary,<br/>palettes and fingerprints)]
-    Curator --> Data
-    Manager --> Data
-    Historian --> Sources[(Connected outside sources)]
+    Atlas --> Catalogue[Catalogue<br/>names and describes]
+    Atlas --> Curate[Curate<br/>finds and arranges]
+    Atlas --> Research[Research<br/>searches beyond the archive]
+    Atlas --> File[File<br/>keeps and exports]
+    Catalogue --> Data[(Shared vocabulary,<br/>palettes and fingerprints)]
+    Curate --> Data
+    File --> Data
+    Research --> Sources[(Connected outside sources)]
     Sources --> Candidates[Candidates<br/>licence read, nothing written]
     Data --> Proposal[Visible proposal]
     Proposal -->|accept| Library[(Image archive)]
@@ -45,14 +45,14 @@ flowchart LR
 
 | Skill | Role | Capabilities | Autonomy |
 |---|---|---|---|
-| **Archivist** | Names what an image is | controlled keyterms, searchable descriptions, creator attribution, duplicate checks, history | Proposes |
-| **Curator** | Decides what belongs together | find, filter, expand similar, sort the canvas, build working sets and collections | Acts on the canvas |
-| **Historian** | Searches beyond the archive | plans probes the way art history files a mood (synonyms, iconography, movements, named artists), sweeps the connected museums, Are.na and more, facets by kind, period and platform, reads licences | Read-only |
-| **Media Manager** | Puts images where they live | create or append collections, keep sets in Atlas, export copies to disk | Proposes |
+| **Catalogue** | Names what an image is | controlled keyterms, searchable descriptions, creator attribution, duplicate checks, history | Proposes |
+| **Curate** | Decides what belongs together | find, filter, expand similar, sort the canvas, build working sets and collections | Acts on the canvas |
+| **Research** | Searches beyond the archive | plans probes the way art history files a mood (synonyms, iconography, movements, named artists), sweeps the connected museums, Are.na and more, facets by kind, period and platform, reads licences | Read-only |
+| **File** | Puts images where they live | create or append collections, keep sets in Atlas, export copies to disk | Proposes |
 
-The Curator may change what is visible without changing the archive. The Historian may only look: its candidates open at their source and enter the library through no door but your accept. Folder and library changes are committed only after human acceptance.
+Curate may change what is visible without changing the archive. Research may only look: its candidates open at their source and enter the library through no door but your accept. Folder and library changes are committed only after human acceptance.
 
-![Atlas agent settings with the Archivist, Curator, Media Manager, and operating guidelines](docs/agents-showcase.png)
+![Atlas agent settings with its four skills and operating guidelines](docs/agents-showcase.png)
 
 ## Product surfaces
 
@@ -60,7 +60,7 @@ The Curator may change what is visible without changing the archive. The Histori
 
 An explorable field of image cards connected by visual similarity and shared metadata. Search naturally, filter with controlled keyterms, expand into related images, or ask Atlas to reform the field around an idea.
 
-The Curator can arrange the visible set as a row-major grid:
+Curate can arrange the visible set as a row-major grid:
 
 - **By color:** a hue sweep with dark-to-bright ordering inside each band
 - **By light:** darkest at the top, brightest at the bottom
@@ -129,7 +129,7 @@ Atlas lives in one panel docked to the Network stage, full height from the first
 
 ### Searching beyond the archive
 
-- **Probes, not a query.** Ask for a mood and the Historian plans three to five probes in different registers, synonyms first, then the iconography, then the movements and named artists, because catalogues only match their own words. One probe sweeps every connected source at once.
+- **Probes, not a query.** Ask for a mood and Atlas plans three to five probes in different registers, synonyms first, then the iconography, then the movements and named artists, because catalogues only match their own words. One probe sweeps every connected source at once.
 - **A preview that ends.** A search with no number is a look, not a delivery: a few probes, then Atlas stops, says what is on the light table and about how much exists behind it, and offers the fork in one sentence: refine, pull more, or leave it. Name a number and it gathers toward it; say `more` and it continues past everything already delivered, never re-reading page one.
 - **The light table.** Outside finds dock beside the panel on a temporary canvas, licence read, nothing written. They open at their source and enter the library through no door but your accept.
 - **The refine card.** After a search, the controls are the card: colour, light and period as ramps, nine kinds of work, every connected platform (several at once), two lines in your own words, one verb. It composes a single sentence Atlas acts on, and the plumbing honours all of it: kinds and periods become facets at the museums that have them (the Met, the Art Institute, Cleveland, Europeana; the Rijksmuseum facets kind but not period), a kind a source cannot facet rides the query as a word, and a source that cannot narrow at all is named beside its results rather than silently unfiltered. A refinement that missed costs one click to undo.
@@ -148,7 +148,7 @@ Any source can be switched off under Agents, and a switched-off source is never 
 
 ### What writes, and what only looks
 
-The Curator changes what you see; the Historian only looks; the Archivist and the Media Manager propose. A folder is staged as a visible proposal and becomes persistent only when you accept it, and the ledger records who did what. On the public copy Atlas can search, filter, widen and re-form the field, and says so itself when asked to write.
+Curate changes what you see; Research only looks; Catalogue and File propose. A folder is staged as a visible proposal and becomes persistent only when you accept it, and the ledger records who did what. On the public copy Atlas can search, filter, widen and re-form the field, and says so itself when asked to write.
 
 ### Kept honest
 
@@ -166,7 +166,7 @@ The repository includes the working [Archivist agent specification](.claude/agen
 
 The canonical taxonomy lives in [`lib/taxonomy.ts`](lib/taxonomy.ts).
 
-Two scripts keep the record honest: [`scripts/archivist-audit.ts`](scripts/archivist-audit.ts) asserts what the Archivist promises (one work, carrier and period per image; every keyterm inside the taxonomy; the brief and the keyterms agreeing; provenance and the ledger) and [`scripts/repair-record.ts`](scripts/repair-record.ts) makes it true again when they drift.
+Two scripts keep the record honest: [`scripts/archivist-audit.ts`](scripts/archivist-audit.ts) asserts what the catalogue promises (one work, carrier and period per image; every keyterm inside the taxonomy; the brief and the keyterms agreeing; provenance and the ledger) and [`scripts/repair-record.ts`](scripts/repair-record.ts) makes it true again when they drift.
 
 ## Local-first architecture
 

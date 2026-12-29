@@ -425,7 +425,7 @@ function TreeItem({
           <span className="tree-actions">
             <button
               className="tree-caret is-save"
-              title="Save… the Media Manager asks where it should live"
+              title="Save… Atlas asks where it should live"
               aria-label={"Save " + node.name}
               onClick={(e) => { e.preventDefault(); router.push("/?save=" + node.id); }}
             >

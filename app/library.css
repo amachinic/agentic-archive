@@ -3234,3 +3234,88 @@ body.chat-resizing { cursor: col-resize; user-select: none; }
     animation: none;
   }
 }
+
+/* ---- the skill tree (components/SkillTree.tsx) ---- */
+.skt {
+  position: relative; width: 100%; max-width: none; height: 660px; margin: 0; padding: 0; overflow: hidden;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); color: var(--text-primary);
+  font-family: var(--font-sans); font-size: 13px; line-height: 1.45;
+}
+[data-theme="dark"] .skt { background: #050505; --bg: #050505; }
+.skt.is-full { position: fixed; inset: 0; z-index: 9000; width: 100vw; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+.skt canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; outline: none; user-select: none; }
+.skt.is-full canvas { touch-action: none; }
+.skt button { font: inherit; }
+.skt-top, .skt-foot { position: absolute; z-index: 2; left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; pointer-events: none; }
+.skt-top { top: 12px; align-items: flex-start; }
+.skt-foot { bottom: 12px; }
+.skt-top > *, .skt-foot > div { pointer-events: auto; }
+.skt-agents, .skt-time, .skt-tools { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 99px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+.skt-agents { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.skt-tools { flex: none; }
+.skt :is(.skt-agents, .skt-time, .skt-tools) button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; height: 26px; min-width: 26px; padding: 0 11px; border: 0; border-radius: 99px;
+  background: transparent; color: var(--text-secondary); font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer; outline: none;
+  transition: color var(--motion-duration) var(--motion-ease), background var(--motion-duration) var(--motion-ease);
+}
+.skt-tools button[aria-label] { padding: 0; }
+.skt :is(.skt-agents, .skt-time, .skt-tools) button:is(:hover, :focus-visible) { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 8%, transparent); }
+.skt :is(.skt-agents, .skt-time) button[aria-pressed="true"] { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 13%, transparent); }
+.skt-agents b { font-weight: 400; color: var(--processing-accent); }
+.skt-hint { font-size: 12px; color: var(--text-muted); }
+.skt-mark { flex: none; position: relative; width: 8px; height: 8px; border: 1px solid currentColor; }
+.skt-mark.is-0, .skt-mark.is-planned { background: currentColor; }
+.skt-mark.is-1::after { content: ""; position: absolute; inset: 1px; background: currentColor; }
+.skt-mark.is-2 { opacity: 0.6; }
+.skt-mark.is-join { transform: rotate(45deg) scale(0.9); }
+.skt-mark.is-planned { color: var(--processing-accent); opacity: 1; }
+.skt-side {
+  position: absolute; z-index: 3; top: 56px; right: 12px; width: 288px; max-height: calc(100% - 112px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); color: var(--text-secondary);
+  animation: skt-in 320ms var(--motion-ease);
+}
+@keyframes skt-in { from { opacity: 0; transform: translateY(12px); } }
+.docs .skt h4, .skt h4 { margin: 4px 0 6px; font-size: var(--font-heading-sm); font-weight: 400; letter-spacing: var(--tracking-heading); line-height: 1.2; color: var(--text-primary); }
+.skt p { margin: 0; }
+.skt-side > p + p { margin-top: 10px; }
+.skt-x { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 99px; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.skt :is(.skt-x, .skt-less):is(:hover, :focus-visible) { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 8%, transparent); outline: none; }
+.skt-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-primary); }
+.skt-state code { margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+.skt-note { color: var(--text-muted); font-size: 12px; }
+.skt-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.skt-acts button, .skt-chip {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 4px 12px; border: 0; border-radius: 99px; text-align: left; line-height: 1.2; font-size: 12px; cursor: pointer; outline: none;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent); color: var(--text-primary); transition: background var(--motion-duration) var(--motion-ease);
+}
+.skt :is(.skt-acts button, .skt-chip):is(:hover, :focus-visible) { background: color-mix(in srgb, var(--text-primary) 14%, transparent); }
+.skt-acts button.is-main { background: var(--text-primary); color: var(--surface); }
+.skt .skt-acts button.is-main:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--text-primary) 84%, var(--surface)); }
+.skt-acts button:disabled { opacity: 0.4; cursor: default; }
+.skt-rel { margin-top: 18px; }
+.skt-rel > .mono-label { display: block; margin-bottom: 8px; }
+.skt-rel > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.skt .skt-rows { list-style: none; margin: 10px -8px 0; padding: 0; }
+.skt-rel .skt-rows { margin-top: 0; }
+.skt-rows li { display: flex; align-items: center; }
+.skt-rows li > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 5px 8px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-primary); text-align: left; line-height: 1.25; cursor: pointer; outline: none; }
+.skt-rows li > button:first-child:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--text-primary) 7%, transparent); }
+.skt-less { display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 99px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.skt-list { position: absolute; inset: 0; overflow-y: auto; padding: 68px 24px 68px; columns: 220px; column-gap: 28px; background: var(--bg); color: var(--text-secondary); }
+.skt-list section { margin-bottom: 30px; }
+.skt-list section > div { break-inside: avoid; margin-top: 14px; }
+.skt-list .skt-rows { margin-top: 4px; }
+.docs section > p.docs__after { margin: 16px 0 0; }
+.docs__body section > h4 { margin: 30px 0 6px; font-size: var(--font-body-md); font-weight: 400; color: var(--text-primary); }
+.docs__body section > h4 + p { margin: 0 0 14px; max-width: 68ch; }
+.agent-skills__tree { align-self: flex-start; }
+@media (max-width: 900px) {
+  .skt { height: 600px; }
+  .skt-hint { display: none; }
+  .skt-side { top: auto; bottom: 52px; left: 12px; width: auto; max-height: 52%; }
+  .skt-top { gap: 6px; }
+  .skt :is(.skt-agents, .skt-time, .skt-tools) button { padding: 0 9px; }
+  .skt-tools button[aria-label] { padding: 0; }
+  .skt-list { padding-inline: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .skt-side { animation: none; } }

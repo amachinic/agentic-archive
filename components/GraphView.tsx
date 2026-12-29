@@ -34,6 +34,7 @@ import { Ask, ImageChip, Late, Sweep, points, stepLine, nearestByColour, readIma
 import TagList from "./TagList";
 import KeytermPicker, { type PickItem, type PickScope } from "./KeytermPicker";
 import WorksStrip from "./WorksStrip";
+import dynamic from "next/dynamic";
 import { resolveTask } from "@/lib/tasks";
 import type { PixMode } from "./ArchetypePix";
 import type { ChatMsg } from "@/lib/vision";
@@ -179,7 +180,9 @@ function describeEvent(e: { at: number; agent: string; action: string; title: st
       what = e.action.replace(/-/g, " ") + quoted + (rest.length ? " · " + rest.join(" · ") : "");
     }
   }
-  return { t, who: e.agent, what };
+  /* the record keeps the older role names; the panel speaks the skill's */
+  const who = ({ archivist: "catalogue", curator: "curate", historian: "research", manager: "file", "media manager": "file" } as Record<string, string>)[e.agent] ?? e.agent;
+  return { t, who, what };
 }
 type Exchange = {
   thread: ThreadItem[];
@@ -200,23 +203,23 @@ type OutRow = { icon: "folder" | "foldercheck" | "drive" | "check"; text: string
    pixel check once done — and the raw tool(args) form survives on hover and
    in the ledger. */
 const TOOL_META: Record<string, { who: string; mode: PixMode; task: string; done: string }> = {
-  search_library: { who: "curator", mode: "forms", task: "searching the library", done: "searched the library" },
-  filter_by_terms: { who: "curator", mode: "forms", task: "narrowing by keyterms", done: "narrowed by keyterms" },
-  expand_similar: { who: "curator", mode: "forms", task: "widening to what resembles it", done: "widened to what resembles it" },
-  show_field: { who: "curator", mode: "forms", task: "re-forming the field", done: "re-formed the field" },
-  sort_field: { who: "curator", mode: "forms", task: "re-ordering the grid", done: "re-ordered the grid" },
-  release_field: { who: "curator", mode: "forms", task: "releasing the field", done: "released the field" },
-  open_picker: { who: "curator", mode: "scan", task: "opening the list", done: "opened the list" },
-  list_tags: { who: "curator", mode: "scan", task: "reading the tags", done: "read the tags" },
-  search_outside: { who: "historian", mode: "seek", task: "searching the connected sources", done: "searched the connected sources" },
-  propose_folder: { who: "media manager", mode: "drop", task: "staging a folder for your accept", done: "staged a folder for your accept" },
-  create_collection: { who: "media manager", mode: "drop", task: "filing the folder", done: "filed the folder" },
-  add_to_collection: { who: "media manager", mode: "drop", task: "placing the images in it", done: "placed the images in it" },
-  export_folder: { who: "media manager", mode: "drop", task: "mirroring real files to disk", done: "mirrored real files to disk" },
-  scan_duplicates: { who: "archivist", mode: "scan", task: "scanning for doubles", done: "scanned for doubles" },
-  look_image: { who: "curator", mode: "scan", task: "looking at your image", done: "looked at your image" },
-  compare_image: { who: "curator", mode: "forms", task: "comparing it with the archive", done: "compared it with the archive" },
-  remove_duplicates: { who: "archivist", mode: "scan", task: "removing the lesser copies", done: "removed the lesser copies" },
+  search_library: { who: "curate", mode: "forms", task: "searching the library", done: "searched the library" },
+  filter_by_terms: { who: "curate", mode: "forms", task: "narrowing by keyterms", done: "narrowed by keyterms" },
+  expand_similar: { who: "curate", mode: "forms", task: "widening to what resembles it", done: "widened to what resembles it" },
+  show_field: { who: "curate", mode: "forms", task: "re-forming the field", done: "re-formed the field" },
+  sort_field: { who: "curate", mode: "forms", task: "re-ordering the grid", done: "re-ordered the grid" },
+  release_field: { who: "curate", mode: "forms", task: "releasing the field", done: "released the field" },
+  open_picker: { who: "curate", mode: "scan", task: "opening the list", done: "opened the list" },
+  list_tags: { who: "curate", mode: "scan", task: "reading the tags", done: "read the tags" },
+  search_outside: { who: "research", mode: "seek", task: "searching the connected sources", done: "searched the connected sources" },
+  propose_folder: { who: "file", mode: "drop", task: "staging a folder for your accept", done: "staged a folder for your accept" },
+  create_collection: { who: "file", mode: "drop", task: "filing the folder", done: "filed the folder" },
+  add_to_collection: { who: "file", mode: "drop", task: "placing the images in it", done: "placed the images in it" },
+  export_folder: { who: "file", mode: "drop", task: "mirroring real files to disk", done: "mirrored real files to disk" },
+  scan_duplicates: { who: "catalogue", mode: "scan", task: "scanning for doubles", done: "scanned for doubles" },
+  look_image: { who: "curate", mode: "scan", task: "looking at your image", done: "looked at your image" },
+  compare_image: { who: "curate", mode: "forms", task: "comparing it with the archive", done: "compared it with the archive" },
+  remove_duplicates: { who: "catalogue", mode: "scan", task: "removing the lesser copies", done: "removed the lesser copies" },
 };
 /* the verb each capability performs, drawn rather than spelled */
 type IconFn = (p: React.SVGProps<SVGSVGElement>) => React.ReactElement;
@@ -224,7 +227,7 @@ const CTA_ICON: Record<string, IconFn> = {
   tag: IconTag,
   sort: IconSort, "sort-colour": IconPalette, "sort-light": IconSparkle, "sort-off": IconRefresh,
   "sort-period": IconSort, "sort-kind": IconFolder,
-  find: IconSearch,
+  find: IconSearch, museums: IconSearch, tree: IconAgent,
   save: IconSave, "save-atlas": IconFolder, "save-disk": IconDrive, "save-both": IconSave,
   timeline: IconClock,
   "post-save": IconFolder, "post-release": IconRefresh,
@@ -243,19 +246,20 @@ const ctaIcon = (key: string): IconFn | null =>
     : CTA_ICON[key] ?? null;
 
 const CTA_META: Record<string, CtaOpt> = {
-  tag: { key: "tag", label: "Tag my new images", sub: "archivist" },
-  dedupe: { key: "dedupe", label: "Find duplicates", sub: "archivist" },
-  timeline: { key: "timeline", label: "Ledger", sub: "archivist" },
-  find: { key: "find", label: "Find something", sub: "curator" },
-  artists: { key: "pick:artist:auto", label: "Browse the artists", sub: "curator" },
-  filter: { key: "filter", label: "Filter by keyterm", sub: "curator" },
-  tags: { key: "tags", label: "List the tags", sub: "curator" },
-  sort: { key: "sort", label: "Sort the canvas", sub: "curator" },
-  "post-release": { key: "post-release", label: "Show everything again", sub: "curator" },
-  save: { key: "save", label: "Save a folder", sub: "media manager" },
-  "save-new": { key: "save-new", label: "Create a new folder", sub: "media manager" },
-  "save-existing": { key: "save-existing", label: "Save into an existing folder", sub: "media manager" },
-  "save-local": { key: "save-local", label: "Save to a local folder", sub: "media manager" },
+  tag: { key: "tag", label: "Tag my new images", sub: "catalogue" },
+  dedupe: { key: "dedupe", label: "Find duplicates", sub: "catalogue" },
+  timeline: { key: "timeline", label: "Ledger", sub: "catalogue" },
+  find: { key: "find", label: "Find something", sub: "curate" },
+  artists: { key: "pick:artist:auto", label: "Browse the artists", sub: "curate" },
+  filter: { key: "filter", label: "Filter by keyterm", sub: "curate" },
+  tags: { key: "tags", label: "List the tags", sub: "curate" },
+  sort: { key: "sort", label: "Sort the canvas", sub: "curate" },
+  "post-release": { key: "post-release", label: "Show everything again", sub: "curate" },
+  museums: { key: "museums", label: "Search the museums", sub: "research" },
+  save: { key: "save", label: "Save a folder", sub: "file" },
+  "save-new": { key: "save-new", label: "Create a new folder", sub: "file" },
+  "save-existing": { key: "save-existing", label: "Save into an existing folder", sub: "file" },
+  "save-local": { key: "save-local", label: "Save to a local folder", sub: "file" },
   skills: { key: "skills", label: "Other agent skills", sub: "atlas" },
 };
 const HOME_CTAS: CtaOpt[] = [CTA_META.find, CTA_META.artists, CTA_META.filter, CTA_META.sort, CTA_META.save, CTA_META.tag, CTA_META.skills];
@@ -265,12 +269,16 @@ const HOME_CTAS: CtaOpt[] = [CTA_META.find, CTA_META.artists, CTA_META.filter, C
    middleware, so putting them here would be offering a 403. */
 const READ_ONLY_CTAS: CtaOpt[] = [CTA_META.find, CTA_META.artists, CTA_META.filter, CTA_META.sort, CTA_META.skills];
 
-/* everything Atlas can actually do today, under the archetype that owns it */
+/* everything Atlas can actually do today, under the skill it belongs to */
 const SKILLS: { arch: string; note: string; keys: string[] }[] = [
-  { arch: "Archivist", note: "knows what things are", keys: ["tag", "dedupe", "timeline"] },
-  { arch: "Curator", note: "decides what belongs together", keys: ["find", "artists", "filter", "tags", "sort", "post-release"] },
-  { arch: "Media Manager", note: "puts things where they live", keys: ["save-new", "save-existing", "save-local"] },
+  { arch: "Catalogue", note: "name what things are", keys: ["tag", "dedupe", "timeline"] },
+  { arch: "Curate", note: "choose what belongs together", keys: ["find", "artists", "filter", "tags", "sort", "post-release"] },
+  { arch: "Research", note: "look beyond the archive", keys: ["museums"] },
+  { arch: "File", note: "put things where they live", keys: ["save-new", "save-existing", "save-local"] },
 ];
+
+/* opened from the skills list; a page that never opens it never loads it */
+const SkillTree = dynamic(() => import("./SkillTree"), { ssr: false });
 
 type FieldSortMode = "colour" | "light" | "period" | "kind";
 const KIND_ORDER = ["artist", "work", "carrier", "period", "style", "subject", "mood", "color", "material", "process", "format", "medium", "tag"] as const;
@@ -465,7 +473,7 @@ function folderNameFrom(q: string): string {
    that owns it */
 /* the archetype that owns a skill is stated by the group it sits under, not
    repeated beneath every button; a sub that says something else still shows */
-const ARCH_NAMES = new Set(["archivist", "curator", "media manager", "atlas"]);
+const ARCH_NAMES = new Set(["catalogue", "curate", "research", "file", "atlas"]);
 
 /* ---- the refine surface: an outside search's follow-up --------------------
    The controls are the card. Three ramps (colour, light, period), the kinds
@@ -1260,6 +1268,7 @@ export default function GraphView({
   const [edgeTip, setEdgeTip] = useState<{ x: number; y: number; title: string; desc: string | null } | null>(null);
   const threadEndRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const [treeOpen, setTreeOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const lastQueryRef = useRef("");
 
@@ -2557,11 +2566,27 @@ export default function GraphView({
     void dispatchCta(key, label);
   }
 
-  /* ---- the archetype flows. Conversation, home CTAs, the "/" palette and
+  /* words put in the composer for you to finish or send */
+  function startAsk(words: string) {
+    setTreeOpen(false); setPanel("prompt"); setSheetOpen(true); setDraft(words);
+    setTimeout(() => { const el = composerRef.current; el?.focus(); el?.setSelectionRange(words.length, words.length); }, 60);
+  }
+  /* the skill tree's "Try", from the documentation: /?ask=… */
+  useEffect(() => {
+    const ask = searchParams.get("ask");
+    if (!ask) return;
+    router.replace("/", { scroll: false });
+    startAsk(ask.slice(0, 200));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  /* ---- the skill flows. Conversation, home CTAs, the "/" palette and
      contextual triggers all dispatch here ---- */
   async function dispatchCta(key: string, label: string) {
     /* these two are questions for the agent, asked for you */
     if (key.startsWith("whole:")) { retireCtas(); void sendPrompt(key.slice(6), true); return; }
+    if (key === "tree") { setTreeOpen(true); return; }
+    if (key === "museums") { startAsk("search the museums for "); return; }
     if (key.startsWith("outside:")) { retireCtas(); void sendPrompt("Search the museums for " + key.slice(8)); return; }
     pushStep({ kind: "cta", key, label });
     setThread((t) => [...t, asked(label)]);
@@ -2591,8 +2616,8 @@ export default function GraphView({
         const total = Number(all.total ?? 0);
         const untagged = Number(none.total ?? 0);
         if (untagged) {
-          pushAtlas(untagged + " of " + total + " images are not on the field yet: no keyterms. Today the Archivist tags through the Analyze studio; the overnight pass is the next build. Want to go there?");
-          pushCtas([{ key: "go-analyze", label: "Open the Analyze studio", sub: "archivist" }, { key: "home", label: "Not now" }]);
+          pushAtlas(untagged + " of " + total + " images are not on the field yet: no keyterms. Today they are catalogued through the Analyze studio; the overnight pass is the next build. Want to go there?");
+          pushCtas([{ key: "go-analyze", label: "Open the Analyze studio", sub: "catalogue" }, { key: "home", label: "Not now" }]);
         } else {
           pushAtlas("Every image already carries keyterms. The field is fully tagged.");
           pushNext(["sort", "find", "save"]);
@@ -2624,7 +2649,7 @@ export default function GraphView({
       const mode = key.slice(5) as FieldSortMode;
       await playToolRow("sort_field", "by " + mode, poolSize + " images, in order");
       setFieldSort(mode);
-      logLedger("curator", "sorted the field by " + mode);
+      logLedger("curate", "sorted the field by " + mode);
       pushAtlas(mode === "colour"
         ? "Done. A grid, top to bottom: the greys first, dark to light, then the hue wheel sweeps the rows."
         : mode === "light"
@@ -2637,7 +2662,7 @@ export default function GraphView({
     }
     if (key === "sort-off") {
       setFieldSort(null);
-      logLedger("curator", "released the sort");
+      logLedger("curate", "released the sort");
       pushAtlas("Released. Every card is back at its spiral home.");
       pushNext(["sort", "find", "save"]);
       return;
@@ -2667,7 +2692,7 @@ export default function GraphView({
       });
       if (!name) { pushAtlas("Left it alone."); pushNext(["save", "find"]); return; }
       setThread((t) => [...t, { type: "proposal", name: name.slice(0, 60), note: "A new folder for what is on the field.", ids, status: "pending" }]);
-      logLedger("media manager", "proposed “" + name + "” · " + ids.length + " images");
+      logLedger("file", "proposed “" + name + "” · " + ids.length + " images");
       return;
     }
 
@@ -2689,7 +2714,7 @@ export default function GraphView({
       const ids = fieldIds();
       if (!c || !ids.length) return;
       setThread((t) => [...t, { type: "proposal", name: c.name, note: "Adding to the folder you already have.", ids, status: "pending" }]);
-      logLedger("media manager", "proposed " + ids.length + " into “" + c.name + "”");
+      logLedger("file", "proposed " + ids.length + " into “" + c.name + "”");
       return;
     }
 
@@ -2761,7 +2786,7 @@ export default function GraphView({
           }
           await playToolRow("export_folder", sourceName + " → " + dir.name, "written · " + written);
           pushOutcome([{ icon: "drive", text: dir.name + " · " + written + " files, where you chose" }]);
-          logLedger("media manager", "saved " + sourceName + " into " + dir.name + " · " + written + " files");
+          logLedger("file", "saved " + sourceName + " into " + dir.name + " · " + written + " files");
         } catch (e) {
           pushAtlas("Writing there failed: " + (e instanceof Error ? e.message.slice(0, 120) : "unknown"));
         }
@@ -2779,7 +2804,7 @@ export default function GraphView({
         if (!res.ok) throw new Error(d.error || "export failed");
         await playToolRow("export_folder", sourceName, "copied · " + d.count);
         pushOutcome([{ icon: "drive", text: d.path + " · " + d.count + " files · opened in Explorer" }]);
-        logLedger("media manager", "mirrored " + sourceName + " to disk · " + d.count + " files");
+        logLedger("file", "mirrored " + sourceName + " to disk · " + d.count + " files");
       } catch (e) {
         pushAtlas("The disk door refused: " + (e instanceof Error ? e.message.slice(0, 120) : "unknown"));
       }
@@ -2795,7 +2820,7 @@ export default function GraphView({
       const names = new Set<string>();
       for (const id of ids) for (const t of byId.get(id)?.tags ?? []) names.add(t);
       const f = (n: number) => n.toLocaleString("en-GB");
-      logLedger("curator", "opened the tag list · " + names.size + " tags");
+      logLedger("curate", "opened the tag list · " + names.size + " tags");
       setThread((t) => [...t, {
         type: "msg", role: "assistant",
         content: names.size
@@ -2844,7 +2869,7 @@ export default function GraphView({
       setFilterTags([...others, term]);
       if (!within) { setPromptIds(null); setSearchQ(""); setAppliedQ(""); }
       lastQueryRef.current = term;
-      logLedger("curator", "showed “" + term + "” · " + nodes.length + " images");
+      logLedger("curate", "showed “" + term + "” · " + nodes.length + " images");
       pushWorks(describeSet(nodes, term, others), nodes, "filter_by_terms", term + (others.length ? ", within " + others.join(" and ") : ""));
       nextFor(nodes, { term, tags: [...others, term] });
       return;
@@ -2880,7 +2905,7 @@ export default function GraphView({
       const nodes = near.map((id) => byId.get(id)).filter((n): n is RawNode => !!n);
       setFilterTags([]); setSearchQ(""); setAppliedQ("");
       setPromptIds([...from, ...near]);
-      logLedger("curator", "found " + nodes.length + " like " + what);
+      logLedger("curate", "found " + nodes.length + " like " + what);
       pushWorks(looks === nodes.length
         ? nodes.length + " that look" + (nodes.length === 1 ? "s" : "") + " like " + what + ", closest first."
         : looks ? nodes.length + " like " + what + ": " + looks + " by eye, the rest by the keyterms they share."
@@ -2904,7 +2929,7 @@ export default function GraphView({
         if (!d.duplicates) { pushAtlas("The library is clean: no duplicate copies."); pushNext(["tag", "find"]); return; }
         await playToolRow("scan_duplicates", "sha256 + fingerprints", d.duplicates + " found");
         pushAtlas(d.duplicates + " duplicate cop" + (d.duplicates === 1 ? "y" : "ies") + " across " + d.groups + " group" + (d.groups === 1 ? "" : "s") + ". The highest-resolution copy of each survives; your source originals are untouched.");
-        pushCtas([{ key: "dedupe-go", label: "Remove them", sub: "archivist" }, CTA_META.skills]);
+        pushCtas([{ key: "dedupe-go", label: "Remove them", sub: "catalogue" }, CTA_META.skills]);
       } catch {
         pushAtlas("The duplicate scan failed. Check the server log.");
       }
@@ -2915,7 +2940,7 @@ export default function GraphView({
         const r = await fetch("/api/dedupe", { method: "POST" }).then((x) => x.json());
         await playToolRow("remove_duplicates", "keep highest resolution", "removed · " + r.removed);
         pushOutcome([{ icon: "check", text: r.removed + " duplicate cop" + (r.removed === 1 ? "y" : "ies") + " removed" }]);
-        logLedger("archivist", "removed " + r.removed + " duplicates");
+        logLedger("catalogue", "removed " + r.removed + " duplicates");
         router.refresh();
       } catch {
         pushAtlas("Removing them failed. Check the server log.");
@@ -2942,7 +2967,7 @@ export default function GraphView({
       const rows: OutRow[] = [];
       if (key !== "save-disk") {
         rows.push({ icon: "foldercheck", text: f.name + " kept in Atlas" });
-        logLedger("media manager", "kept “" + f.name + "” digital");
+        logLedger("file", "kept “" + f.name + "” digital");
       }
       if (key !== "save-atlas") {
         try {
@@ -2955,7 +2980,7 @@ export default function GraphView({
           if (!res.ok) throw new Error(d.error || "export failed");
           await playToolRow("export_folder", "“" + f.name + "”", "copied · " + d.count);
           rows.push({ icon: "drive", text: f.name + " → " + d.path + " · " + d.count + " files" });
-          logLedger("media manager", "mirrored “" + f.name + "” to disk · " + d.count + " files");
+          logLedger("file", "mirrored “" + f.name + "” to disk · " + d.count + " files");
         } catch (e) {
           pushAtlas("The disk door refused: " + (e instanceof Error ? e.message.slice(0, 120) : "unknown"));
         }
@@ -2971,12 +2996,12 @@ export default function GraphView({
       if (!ids.length) { pushAtlas("Nothing is on the field to file right now."); return; }
       const name = folderNameFrom(lastQueryRef.current);
       setThread((t) => [...t, { type: "proposal", name, note: "Named after your search.", ids, status: "pending" }]);
-      logLedger("curator", "proposed “" + name + "” · " + ids.length + " images");
+      logLedger("curate", "proposed “" + name + "” · " + ids.length + " images");
       return;
     }
     if (key === "post-release") {
       setPromptIds(null); setFieldSort(null); setFilterTags([]); setSearchQ(""); setAppliedQ("");
-      logLedger("curator", "released the field");
+      logLedger("curate", "released the field");
       setThread((t) => [...t, { type: "tool", tool: "release_field", detail: "", result: raw.nodes.length + " images", status: "done" }]);
       pushAtlas("All " + raw.nodes.length + " images are back on the canvas.");
       pushCtas([CTA_META.find, CTA_META.artists, CTA_META.filter, CTA_META.sort]);
@@ -3082,7 +3107,7 @@ export default function GraphView({
         const r = readResult(t.result);
         await playToolRow(t.tool, fmtDetail(t.tool, t.args), r.text, { miss: r.miss });
         if (!live()) return;
-        logLedger(TOOL_META[t.tool]?.who ?? "curator", t.tool + " " + fmtDetail(t.tool, t.args));
+        logLedger(TOOL_META[t.tool]?.who ?? "curate", t.tool + " " + fmtDetail(t.tool, t.args));
       }
       /* Releasing is the one case where the agent hands back NO ids on
          purpose: it is asking the field to stop being narrowed rather than to
@@ -3100,20 +3125,20 @@ export default function GraphView({
         const off = d.sort.by === "off";
         const m = ["colour", "light", "period", "kind"].includes(d.sort.by) ? (d.sort.by as FieldSortMode) : "light";
         setFieldSort(off ? null : m);
-        logLedger("curator", off ? "put the field back in its own order" : "sorted the field by " + d.sort.by + " · grid");
+        logLedger("curate", off ? "put the field back in its own order" : "sorted the field by " + d.sort.by + " · grid");
       }
       if (d.proposal) {
         setThread((it) => [
           ...it.map((x) => (x.type === "proposal" && x.status === "pending" ? { ...x, status: "superseded" as const } : x)),
           { type: "proposal", name: d.proposal.name, note: d.proposal.note ?? "", ids: d.proposal.ids, exists: !!d.proposal.exists, status: "pending" },
         ]);
-        logLedger("curator", "proposed “" + d.proposal.name + "” · " + d.proposal.ids.length + " images");
+        logLedger("curate", "proposed “" + d.proposal.name + "” · " + d.proposal.ids.length + " images");
       }
       if (d.candidates && Array.isArray(d.candidates.items) && d.candidates.items.length) {
         setThread((it) => [...it, { type: "candidates", query: String(d.candidates.query ?? ""), items: d.candidates.items, totals: d.candidates.totals,
           pulled: d.candidates.pulled === true, mark: continuationRef.current,
           ...(d.candidates.narrowed ? { narrowed: d.candidates.narrowed } : {}) }]);
-        logLedger("historian", "searched outside · " + d.candidates.items.length + " candidates");
+        logLedger("research", "searched outside · " + d.candidates.items.length + " candidates");
       }
       closeHead("replied");
       /* list_tags: the list rides on the reply, under its one sentence */
@@ -3123,7 +3148,7 @@ export default function GraphView({
       const inView = found ? new Set(setFor(tagsNow, found, qNow).map((n) => n.id)) : null;
       const works = found ? found.filter((id) => inView!.has(id)) : [];
       setThread((it) => [...it, { type: "msg", role: "assistant", content: d.reply, ...(tags ? { tags } : works.length ? { works } : {}) }]);
-      if (tags) logLedger("curator", "opened the tag list");
+      if (tags) logLedger("curate", "opened the tag list");
       if (d.candidates && Array.isArray(d.candidates.items) && d.candidates.items.length) {
         /* an outside search's follow-up is a REFINE surface, not generic
            chips: colour, light, period, kinds and platforms, plus the
@@ -3225,7 +3250,7 @@ export default function GraphView({
          thing happened that did not. The apply route now says which. */
       if (d.created) await playToolRow("create_collection", "“" + d.name + "”", "created");
       await playToolRow("add_to_collection", d.filed + " ids → " + d.name, d.filed ? "filed · " + d.filed : "already there");
-      logLedger("media manager", (d.created ? "filed " : "added ") + d.filed + " into “" + d.name + "”");
+      logLedger("file", (d.created ? "filed " : "added ") + d.filed + " into “" + d.name + "”");
       closeHead(d.created ? "filed" : "added");
       setThread((it) => [...it, { type: "msg", role: "assistant", content:
         d.created ? "Filed. " + d.name + " is in your folders now."
@@ -3585,7 +3610,7 @@ export default function GraphView({
         nodes.length ? nodes.length + " closest" : "nothing close", { miss: !nodes.length });
       if (!live()) return;
       if (nodes.length) { setFilterTags([]); setSearchQ(""); setAppliedQ(""); setPromptIds(nodes.map((n) => n.id)); }
-      logLedger("curator", "matched " + img.name + " · " + nodes.length + " images");
+      logLedger("curate", "matched " + img.name + " · " + nodes.length + " images");
       closeHead("replied");
       setThread((t) => [...t, {
         type: "msg", role: "assistant", works: nodes.map((n) => n.id),
@@ -4615,6 +4640,7 @@ export default function GraphView({
                                 </div>
                               </div>
                             ))}
+                            <button className="agent-cta agent-skills__tree" onClick={() => setTreeOpen(true)}><CtaFace opt={{ key: "tree", label: "Open the skill tree" }} /></button>
                           </div>
                         );
                       }
@@ -4893,6 +4919,7 @@ export default function GraphView({
           </div>
         </main>
       </div>
+      {treeOpen && <SkillTree readOnly={readOnly} overlay onTry={startAsk} onClose={() => setTreeOpen(false)} />}
     </>
   );
 }

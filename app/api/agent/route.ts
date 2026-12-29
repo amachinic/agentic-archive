@@ -253,7 +253,7 @@ const OUTSIDE_SINGLE_LIMIT = 12;
    the slowest source will serve without refusing */
 const OUTSIDE_PULL_LIMIT = 24;
 
-/* What past searches already learned, folded into the Historian's briefing.
+/* What past searches already learned, folded into the Research skill's briefing.
    The ledger is written at every probe (recordEvent below); this is the
    re-reading — the agent starts from its own record instead of
    rediscovering the same dead words every session. Empty in the read-only
@@ -507,7 +507,7 @@ export async function POST(req: Request) {
      none is stored there -- so a visitor may search museums but can never
      ride an account that is not theirs.
 
-     The Historian skill is a SETTING: a request that says historian: false
+     The Research skill is a SETTING: a request that says historian: false
      has switched it off in Agents, and the tool is genuinely withdrawn for
      the turn, not hidden client-side. */
   const historianOff = body.historian === false;
@@ -772,7 +772,7 @@ export async function POST(req: Request) {
         if (!outsideSources.length) {
           return JSON.stringify({
             error: historianOff
-              ? "the Historian skill is switched off in Agents, so outside search is retired this turn. Say so; do not retry."
+              ? "the Research skill is switched off in Agents, so outside search is retired this turn. Say so; do not retry."
               : "no outside sources are connected. Tell the human to connect one under Agents → Connections.",
           });
         }
@@ -1182,7 +1182,7 @@ export async function POST(req: Request) {
      a tool it was not given will try to call it anyway; a model given a tool
      with no guidance will use it for requests the library already answers. */
   const outside = outsideSources.length
-    ? "\n\nsearch_outside is the HISTORIAN skill: it reaches these connected sources: " + outsideSources.join(", ") +
+    ? "\n\nsearch_outside is the RESEARCH skill: it reaches these connected sources: " + outsideSources.join(", ") +
       ". Use it ONLY when the human asks for images beyond the library — new material, museums, 'find more like this from outside'. " +
       "The library always comes first for anything it can answer. Candidates are not in the library: never file, sort or count them as if they were." +
       "\n- Outside searches for a MOOD or THEME are a plan of 3 to 5 DIFFERENT probes, because catalogues only match their own words. Probe the synonyms, the iconography (vanitas, lamentation, elegy), and the movements and artists art history files under that mood — a search for melancholy that never probes Munch, the Symbolists or Picasso's blue period has only searched the word, not the subject." +
@@ -1204,7 +1204,7 @@ export async function POST(req: Request) {
       "\n- Candidates can NEVER be filed into a folder — propose_folder files LIBRARY images only, and acquiring outside finds into the library is not built yet ANYWHERE, the local build included. If asked to keep or file candidates: gather them onto the light table, say filing outside finds is not possible yet, and point at Copy log as the record. Never imply another build or place could file them." +
       probeLedgerBrief()
     : historianOff
-      ? "\n\nThe Historian skill is switched off in Agents, so you have no outside-search tool this turn. If the human asks to search museums or outside platforms, say the Historian is switched off and where the switch lives."
+      ? "\n\nThe Research skill is switched off in Agents, so you have no outside-search tool this turn. If the human asks to search museums or outside platforms, say Research is switched off and where the switch lives."
       : IS_HOSTED_READ_ONLY
       ? "\n\nOutside sources (museum and platform search) are a local-runtime capability and are not available on this hosted archive. If the human asks to search museums or outside platforms, say that plainly."
       : "\n\nNo outside source is connected, and you have no tool for reaching one. If the human asks to search museums or outside platforms, say so plainly and point them to Agents → Connections.";
@@ -1229,13 +1229,13 @@ export async function POST(req: Request) {
   const offNote = [...agentsOff]
     .filter((a) => ["curator", "manager", "archivist"].includes(a))
     .map((a) => a === "curator"
-      ? "The Curator is switched off in Agents, so you cannot search, filter, sort or re-form the field this turn. Say which skill is off and that its switch is on the Agents page. Do not claim Atlas is off. Do not pretend to have done the work. And do NOT reach for another skill instead: a question about the human OWN library is never answered with outside or museum results — the Historian is a different skill, not a stand-in for this one."
+      ? "The Curate skill is switched off in Agents, so you cannot search, filter, sort or re-form the field this turn. Say which skill is off and that its switch is on the Agents page. Do not claim Atlas is off. Do not pretend to have done the work. And do NOT reach for another skill instead: a question about the human OWN library is never answered with outside or museum results — Research is a different skill, not a stand-in for this one."
       : a === "manager"
-      ? "The Media Manager is switched off in Agents, so you cannot stage a folder this turn. Say so and name the switch; never imply something was filed."
-      : "The Archivist is switched off in Agents, so tagging and cataloguing are unavailable this turn. Say so and name the switch.")
+      ? "The File skill is switched off in Agents, so you cannot stage a folder this turn. Say so and name the switch; never imply something was filed."
+      : "The Catalogue skill is switched off in Agents, so tagging and cataloguing are unavailable this turn. Say so and name the switch.")
     .join(" ");
   /* BEFORE the vocabulary, not after it. Appended at the end, this sat behind
-     the entire keyterm dump and was ignored in 3 of 3 runs: with the Curator
+     the entire keyterm dump and was ignored in 3 of 3 runs: with Curate
      switched off the model simply reached for search_outside and answered a
      question about the human's own library with museum results. The historian
      note has always lived here, which is exactly why that one has always been

@@ -1,11 +1,13 @@
 import "../../library.css";
 import type { Metadata } from "next";
 import Link from "next/link";
-import ArchetypePix, { type PixMode } from "@/components/ArchetypePix";
+import ArchetypePix from "@/components/ArchetypePix";
 import DocsDemo, { Shot, type Demo } from "@/components/DocsDemo";
 import { IconArrowLeft } from "@/components/icons";
 import { COMMANDS } from "@/lib/commands";
 import { IS_HOSTED_READ_ONLY, REPO_URL } from "@/lib/runtime";
+import SkillTree from "@/components/SkillTree";
+import { SKILLS } from "@/lib/skills";
 
 /*
   How the agents work, for the person using them. Reached from the foot of
@@ -18,21 +20,12 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "How Atlas works" };
 
 const SECTIONS = [
-  ["skills", "The four skills"], ["curator", "Curator", "sub"], ["historian", "Historian", "sub"],
-  ["archivist", "Archivist", "sub"], ["media-manager", "Media Manager", "sub"],
+  ["tree", "The skill tree"], ["growing", "Agents and skills"],
+  ["skills", "The four skills"], ["curate", "Curate", "sub"], ["research", "Research", "sub"],
+  ["catalogue", "Catalogue", "sub"], ["file", "File", "sub"],
   ["pages", "The pages"], ["request", "How a request runs"], ["tasks", "What you can ask"],
   ["tools", "Tools"], ["commands", "Commands"], ["limits", "Limits"],
 ] as const;
-
-/* One word for these everywhere: SKILLS. Atlas is one agent, one loop and one
-   set of instructions; a skill is a group of its tools that can be switched
-   off. Nothing is handed to a second agent, so they are not subagents. */
-const SKILLS: [PixMode, string, string, "acts" | "proposes" | "read-only", string][] = [
-  ["forms", "Curator", "Finds, filters, compares and sorts.", "acts", "Changes what the canvas shows, never the library."],
-  ["seek", "Historian", "Searches museums and Are.na.", "read-only", "Shows what it finds and where it came from."],
-  ["scan", "Archivist", "Names images with a fixed set of keyterms, and finds duplicates.", "proposes", "Never invents a keyterm."],
-  ["drop", "Media Manager", "Makes folders and copies them to disk.", "proposes", "Waits for you to accept."],
-];
 
 const STEPS: [string, string][] = [
   ["You ask", "Type a request, use a “/” command, press a suggestion, or add an image."],
@@ -42,22 +35,30 @@ const STEPS: [string, string][] = [
   ["The answer lands", "A short answer, the images found, and next moves that fit them."],
 ];
 
+const LOOP: [string, string][] = [
+  ["Use", "What Atlas does is kept in a ledger. This works now; the read-only copy keeps it for the session."],
+  ["Notice", "What you turn down, and what you correct, shows where a skill is weak."],
+  ["Propose", "An agent drafts a change to the skill’s written instructions."],
+  ["Test", "The change is tried on saved examples, beside the old version."],
+  ["Accept", "You decide. Then every agent that uses the skill has the better one."],
+];
+
 /* each step's words sit under its picture, public/docs/<id>-<step>-<theme>.webp */
 const DEMOS: Record<string, Demo[]> = {
-  Curator: [
+  curate: [
     { id: "name", label: "Ask for a name", steps: ["Type a name the archive knows.", "Only those images stay on the canvas. No model is used."] },
     { id: "describe", label: "Describe it", steps: ["Say it in your own words.", "Atlas searches, and says what it is doing.", "Open the card to see each step and what it found."] },
     { id: "browse", label: "Browse", steps: ["Press “Browse the artists”.", "Type to find one.", "The canvas becomes that artist’s work."] },
     { id: "similar", label: "Find similar", look: [0, 100], steps: ["Open an image.", "Say “more like this”. The closest matches join it."] },
     { id: "sort", label: "Sort", steps: ["Ask for an order: colour, light, period or kind.", "The canvas becomes a grid in that order."] },
   ],
-  Historian: [
+  research: [
     { id: "museums", label: "Search the museums", look: [100, 42, 100, 42], steps: ["Ask for something outside the archive.", "The finds open beside the canvas, with their source.", "Refine them. Here, only the Met.", "It searches again with that setting."] },
   ],
-  Archivist: [
+  catalogue: [
     { id: "keyterms", label: "Read an image", look: [0, 100], steps: ["Open any image for its title, artist, description and palette.", "Say “list the tags” to see the keyterms it filed."] },
   ],
-  "Media Manager": [
+  file: [
     { id: "folder", label: "Save a folder", full: true, look: [50, 100, 100], steps: ["Name a folder for what is on the canvas.", "Atlas proposes it. Nothing is saved yet.", "Accept, and it is filed."] },
   ],
 };
@@ -66,8 +67,8 @@ const PAGES: [string, string, string, string][] = [
   ["network", "/", "Network", "The canvas and the chat. All four skills are used from here."],
   ["library", "/library", "Library", "Every image and folder, as a grid, a list or a carousel."],
   ["gallery", "/gallery", "Gallery", "The archive as a wall, for looking rather than asking."],
-  ["analyze", "/analyze", "Analyze", "One image in full: what the Archivist wrote about it."],
-  ["connections", "/agents/connections", "Connections", "The sources the Historian may search. Switch any off."],
+  ["analyze", "/analyze", "Analyze", "One image in full: everything catalogued about it."],
+  ["connections", "/agents/connections", "Connections", "The sources Atlas may search. Switch any off."],
   ["agents", "/agents", "Agents", "Switch Atlas, or any one skill, on or off."],
 ];
 
@@ -89,16 +90,16 @@ const TASKS: [string, string, string, boolean?][] = [
 ];
 
 const TOOLS: [string, string, string, "Canvas" | "Nothing" | "Asks first"][] = [
-  ["search_library", "Curator", "Searches titles, keyterms, artists, descriptions and text in images", "Canvas"],
-  ["filter_by_terms", "Curator", "Keeps images with all, any or none of the keyterms", "Canvas"],
-  ["expand_similar", "Curator", "Adds images that look alike", "Canvas"],
-  ["show_field", "Curator", "Puts the current set on the canvas", "Canvas"],
-  ["sort_field", "Curator", "Sorts by colour, light, period or kind", "Canvas"],
-  ["release_field", "Curator", "Brings everything back", "Canvas"],
-  ["list_tags", "Curator", "Opens the tag list", "Nothing"],
-  ["open_picker", "Curator", "Opens a searchable list of one category", "Nothing"],
-  ["search_outside", "Historian", "Searches the connected sources; colour and light are measured from each picture", "Nothing"],
-  ["propose_folder", "Media Manager", "Stages a folder for you to accept", "Asks first"],
+  ["search_library", "Curate", "Searches titles, keyterms, artists, descriptions and text in images", "Canvas"],
+  ["filter_by_terms", "Curate", "Keeps images with all, any or none of the keyterms", "Canvas"],
+  ["expand_similar", "Curate", "Adds images that look alike", "Canvas"],
+  ["show_field", "Curate", "Puts the current set on the canvas", "Canvas"],
+  ["sort_field", "Curate", "Sorts by colour, light, period or kind", "Canvas"],
+  ["release_field", "Curate", "Brings everything back", "Canvas"],
+  ["list_tags", "Curate", "Opens the tag list", "Nothing"],
+  ["open_picker", "Curate", "Opens a searchable list of one category", "Nothing"],
+  ["search_outside", "Research", "Searches the connected sources; colour and light are measured from each picture", "Nothing"],
+  ["propose_folder", "File", "Stages a folder for you to accept", "Asks first"],
 ];
 
 const FULL_BUILD = new Set(["/tag", "/save"]);
@@ -129,18 +130,48 @@ export default function AgentDocsPage() {
                 <p>Atlas is one agent. You talk to it in the Network chat; it searches and arranges the archive, and asks before it saves anything.</p>
               </div>
 
+              <section id="tree">
+                <h3>The skill tree</h3>
+                <p>Everything Atlas can do, and what could grow from it. Solid works now, half-filled is next, hollow is later. A diamond needs more than one skill.</p>
+                <SkillTree readOnly={ro} />
+                <p className="docs__after">Museums describe a curator’s work as <a href="https://www.aam-us.org/2023/06/21/curator-core-competencies/" target="_blank" rel="noreferrer noopener">preservation, research and communication</a>. Atlas is strongest at finding, sorting and recording. Interpreting and presenting, the part most people mean by curating, is still to build.</p>
+              </section>
+
+              <section id="growing">
+                <h3>Agents and skills</h3>
+                <p>An agent is a role. A skill is something it can do. Skills are shared, so a better one improves every agent that uses it.</p>
+                <table>
+                  <thead><tr><th>Word</th><th>Meaning here</th><th>Example</th></tr></thead>
+                  <tbody>
+                    <tr><td>Agent</td><td>Takes a request and works on it</td><td data-k="Example">Atlas</td></tr>
+                    <tr><td>Skill</td><td>What an agent can do, written down once and shared</td><td data-k="Example">Curate</td></tr>
+                    <tr><td>Capability</td><td>One thing inside a skill</td><td data-k="Example">Put in sequence</td></tr>
+                    <tr><td>Combination</td><td>What becomes possible when skills meet</td><td data-k="Example">Exhibition</td></tr>
+                  </tbody>
+                </table>
+                <h4>When to add an agent</h4>
+                <p>Add a skill first. Add a second agent only when the work is long enough to run on its own, needs far more reading than a chat can hold, or must be judged by someone who didn’t make it. Atlas stays the one you talk to.</p>
+                <h4>How skills get better</h4>
+                <p>This is the plan. Only the first step exists today.</p>
+                <ol className="docs__steps">
+                  {LOOP.map(([t, x]) => <li key={t}><b>{t}</b><span>{x}</span></li>)}
+                </ol>
+                <h4>Open to other agents</h4>
+                <p>The plan is to write each skill in the open <a href="https://agentskills.io/" target="_blank" rel="noreferrer noopener">Agent Skills</a> format, a folder with a plain text file of instructions, so that any agent that reads the format can use it.</p>
+              </section>
+
               <section id="skills">
                 <h3>The four skills</h3>
-                <p>A skill is a group of Atlas’s tools with one job and one limit. It is not a second agent. Switch one off on the <Link href="/agents">Agents</Link> page and Atlas loses those tools.</p>
-                {SKILLS.map(([mode, name, does, auto, rule]) => (
-                  <article key={name} id={name.toLowerCase().replace(" ", "-")} className="docs__skill">
+                <p>Each skill has one job and one limit. Switch one off on the <Link href="/agents">Agents</Link> page and Atlas loses those tools.</p>
+                {SKILLS.map(({ id, mode, name, does, autonomy: auto, rule }) => (
+                  <article key={id} id={id} className="docs__skill">
                     <header>
                       <span className="agentcard__pix"><ArchetypePix mode={mode} size={22} /></span>
                       <h4>{name}</h4>
                       <span className="docs__does">{does} <i>{rule}</i></span>
                       <span className={"agentcard__auto is-" + auto.replace("read-only", "read")}>{auto}</span>
                     </header>
-                    <DocsDemo skill={name} demos={DEMOS[name]} fullNote={ro} />
+                    <DocsDemo skill={name} demos={DEMOS[id]} fullNote={ro} />
                   </article>
                 ))}
               </section>
