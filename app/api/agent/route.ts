@@ -4,7 +4,8 @@ import { db } from "@/lib/db";
 import { listImages } from "@/lib/queries";
 import { IS_HOSTED_READ_ONLY, REPO_URL } from "@/lib/runtime";
 import { listConnections } from "@/lib/connections";
-import { searchConnected, MEDIUMS, type Candidate } from "@/lib/sources";
+import { searchConnected, isBy, MEDIUMS, type Candidate } from "@/lib/sources";
+import { tones, colourScore, hasLight, COLOURS, LIGHTS } from "@/lib/tone";
 import { recordEvent, probeMemory } from "@/lib/events";
 import type { ChatMsg } from "@/lib/vision";
 
@@ -204,6 +205,9 @@ const TOOLS = [
           query: { type: "string", description: "ONE concrete probe: words a museum catalogue would actually contain" },
           medium: { type: "string", enum: MEDIUMS, description: "facet filter on what the work IS; set it whenever the human names a kind. Several kinds = one probe per kind" },
           sources: { type: "array", items: { type: "string" }, description: "restrict the sweep to these source ids (met, artic, cleveland, rijks, europeana, arena, pinterest) when the human names where to search — one or several; omit to sweep every connected source, the default and almost always right" },
+          artist: { type: "string", description: "set whenever the human names a person: only works BY them are kept. The query is then their name, plus at most one word of subject" },
+          colour: { type: "string", enum: [...COLOURS], description: "keep only pictures of this colour. MEASURED on each picture, so NEVER put a colour word in the query" },
+          light: { type: "string", enum: [...LIGHTS], description: "keep only pictures with this light, measured on each picture. NEVER put it in the query" },
           from: { type: "integer", description: "earliest year of creation, when the human names a period: the 1920s = 1920, after 1950 = 1950" },
           to: { type: "integer", description: "latest year of creation: the 1950s = 1959, before 1900 = 1899" },
           count: { type: "integer", minimum: 1, maximum: 240, description: "set ONLY when the human named a number of images: the TOTAL they asked for this turn. Repeat the SAME total on every probe of the turn — never the remainder still missing" },
@@ -389,6 +393,13 @@ export async function POST(req: Request) {
       filters?: string[];
       /* the image open in the image panel */
       selected?: number | null;
+      /* the refine card's own settings. They ARE the search, so it is run
+         from them directly: sent only as a sentence, the model could answer
+         without searching, and did. */
+      refine?: {
+        base?: string; colour?: string | null; light?: string | null; mediums?: string[];
+        from?: number | null; to?: number | null; sources?: string[]; said?: string;
+      };
     } | null;
   if (Array.isArray(body?.messages) && body.messages.some(
     (m: unknown) => !m || typeof (m as { role?: unknown }).role !== "string"
@@ -478,7 +489,7 @@ export async function POST(req: Request) {
        totals: per source, the LARGEST population any probe this turn
        matched there — "at least this much exists", never a sum of
        overlapping probes. */
-    candidates: { query: string; items: Candidate[]; totals?: Record<string, number>; pulled?: boolean } | null;
+    candidates: { query: string; items: Candidate[]; totals?: Record<string, number>; pulled?: boolean; narrowed?: string } | null;
     /* list_tags: which images the tag list covers. The panel draws the list
        itself from the field data it already holds (every node carries its
        tags), so only the scope travels: null is the whole library. */
@@ -767,6 +778,9 @@ export async function POST(req: Request) {
         }
         const q = String(args.query ?? "").slice(0, 200).trim();
         if (!q) return JSON.stringify({ error: "a query is required" });
+        /* a refinement in the human's own words: the model finds the words
+           to search, and what the card was set to holds on every search */
+        if (locked) args = { ...args, ...locked };
         /* where to search: the ids the human named, kept to those actually
            allowed this turn. `source` (singular) is accepted for the older
            wording. Naming only sources that are off is an answer, not a
@@ -778,6 +792,12 @@ export async function POST(req: Request) {
           return JSON.stringify({ error: "none of the named sources is connected: " + named.join(", ") + ". Connected: " + outsideSources.join(", ") + ". Search those or tell the human." });
         }
         const only = picked && picked.length === 1 ? picked[0] : null;
+        const colour = COLOURS.find((c) => c === args.colour) ?? null;
+        const light = LIGHTS.find((l) => l === args.light) ?? null;
+        /* a person's name asks for their work. The sources answer a name
+           with anything that comes near it, so what is not theirs goes. */
+        const artist = String(args.artist ?? "").trim() || artistIn(q);
+        const picky = !!(artist || colour || light);
         const medium = MEDIUMS.find((m) => m === args.medium) ?? null;
         /* a period of creation in years; either end may be open */
         const yr = (v: unknown) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) && n > 0 ? n : null; };
@@ -821,12 +841,13 @@ export async function POST(req: Request) {
            on (measured), so 24 is a chunk that arrives inside one request
            rather than an order the source refuses. */
         const per = only
-          ? Math.min(40, wantThisTurn || (isMore ? OUTSIDE_PULL_LIMIT : OUTSIDE_SINGLE_LIMIT))
+          ? Math.min(40, picky ? 40 : wantThisTurn || (isMore ? OUTSIDE_PULL_LIMIT : OUTSIDE_SINGLE_LIMIT))
+          : picky ? 30
           : Math.min(40, wantThisTurn
               ? Math.ceil(wantThisTurn / Math.max(1, (picked ?? outsideSources).length))
               : isMore ? OUTSIDE_PULL_LIMIT : OUTSIDE_PROBE_TARGET);
 
-        const { results: fetched, searched, failed, totals, exhausted, unfaceted, consumed: advanced } = await searchConnected(q, {
+        const { results: raw, searched, failed, totals, exhausted, unfaceted, consumed: advanced } = await searchConnected(q, {
           limit: per,
           only,
           medium,
@@ -837,11 +858,26 @@ export async function POST(req: Request) {
           allow: picked ?? outsideSources,
         });
 
+        let fetched = artist ? raw.filter((c) => isBy(c, artist)) : raw;
+        const looked = fetched.length;
+        if (colour || light) {
+          const seen = await tones(fetched);
+          fetched = fetched
+            .map((c, i) => ({ c, t: seen[i] }))
+            .filter(({ t }) => t && (!colour || colourScore(t, colour) > 0) && (!light || hasLight(t, light)))
+            .sort((a, b) => (colour ? colourScore(b.t!, colour) - colourScore(a.t!, colour) : 0))
+            .map(({ c }) => c);
+        }
+        fetched = fetched.map((c) => { const { preview, ...rest } = c; void preview; return rest; });
+        /* what a source says it holds counts everything near the words, so
+           it says nothing about one person's work or one colour */
+        if (picky) for (const t of totals) t.total = null;
+
         /* the round-robin trim: every source that answered is represented,
            and the surplus goes to whoever actually had the goods. A pull
            skips it — a deliberate chunk is delivered whole. */
         let results = fetched;
-        if (!only && !wantThisTurn && !isMore && fetched.length > OUTSIDE_PROBE_TARGET) {
+        if (!only && !wantThisTurn && !isMore && !picky && fetched.length > OUTSIDE_PROBE_TARGET) {
           const lanes = new Map<string, Candidate[]>();
           for (const c of fetched) {
             const lane = lanes.get(c.source);
@@ -975,7 +1011,12 @@ export async function POST(req: Request) {
            already showing */
         const onTable = (pulledTurn ? stripHeld : 0) + held.length;
 
-        const next = isMore
+        const kept = [artist ? "by " + artist : "", colour ?? "", light ?? ""].filter(Boolean).join(", ");
+        const next = picky && !isMore && !wantThisTurn
+          ? (added === 0
+            ? "none of the " + looked + " looked at " + (kept ? "are " + kept : "fit") + ". Try ONE wider search, or say plainly that there are none."
+            : "these are the ones that are " + kept + ", of " + looked + " looked at. Everything else was dropped. " + handBack)
+          : isMore
           ? (allDry
             ? "every source is out of material for this query. Say so plainly, say how many were pulled in total, and suggest a DIFFERENT angle rather than more of this one."
             : added === 0
@@ -997,6 +1038,7 @@ export async function POST(req: Request) {
           query: q,
           searched: searched.length,
           found: results.length,
+          ...(picky ? { looked_at: looked, kept_only: kept } : {}),
           keepable: results.filter((c) => c.keepable).length,
           per_source: perSource,
           /* the population behind the preview: what the sources SAY the
@@ -1036,6 +1078,84 @@ export async function POST(req: Request) {
     }
   }
 
+  /** the person a search names, when the library knows them */
+  function artistIn(q: string): string {
+    const said = " " + q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+    const known = conn.prepare("SELECT name FROM tags WHERE kind = 'artist'").all() as { name: string }[];
+    return known.map((r) => r.name)
+      .filter((n) => n.includes(" ") && said.includes(" " + n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " "))
+      .sort((a, b) => b.length - a.length)[0] ?? "";
+  }
+
+  const NAMES: Record<string, string> = { met: "the Met", artic: "Art Institute", cleveland: "Cleveland", rijks: "Rijksmuseum", europeana: "Europeana", arena: "Are.na", pinterest: "Pinterest" };
+
+  /* ---- the refine card ----
+     Its settings run as they stand, one search per subject and kind, and the
+     reply is written from what came back. */
+  async function runRefine(r: NonNullable<NonNullable<typeof body>["refine"]>): Promise<string> {
+    const colour = COLOURS.find((c) => c === r.colour), light = LIGHTS.find((l) => l === r.light);
+    const kinds = MEDIUMS.filter((m) => Array.isArray(r.mediums) && r.mediums.includes(m));
+    const subjects = String(r.base ?? "").split(", ").map((s) => s.trim()).filter(Boolean).slice(0, 3);
+    if (!subjects.length) return "There is no search to refine yet. Tell me what to look for.";
+    const run = async (more: { colour?: string; light?: string }) => {
+      const jobs = subjects.flatMap((s) => (kinds.length ? kinds : [undefined]).map((medium) => ({
+        query: s,
+        ...(artistIn(s) ? { artist: artistIn(s) } : {}),
+        ...(medium ? { medium } : {}), ...more,
+        ...(r.from ? { from: r.from } : {}), ...(r.to ? { to: r.to } : {}),
+        ...(Array.isArray(r.sources) && r.sources.length ? { sources: r.sources.map(String) } : {}),
+      }))).slice(0, 6);
+      const done = await Promise.all(jobs.map(async (args) => ({
+        args, result: await runTool("search_outside", args).catch((e) => JSON.stringify({ error: e instanceof Error ? e.message : "the search failed" })),
+      })));
+      let looked = 0, error = "";
+      const silent = new Set<string>();
+      for (const d of done) {
+        toolLog.push({ tool: "search_outside", ...d });
+        const x = JSON.parse(d.result) as { looked_at?: number; found?: number; error?: string; failed?: { source: string }[] };
+        for (const f of x.failed ?? []) silent.add(NAMES[f.source] ?? f.source);
+        looked += x.looked_at ?? x.found ?? 0;
+        if (x.error) error = x.error;
+      }
+      return { looked, error, silent, found: out.candidates?.items.length ?? 0 };
+    };
+    const about = subjects.join(", ");
+    const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
+    const span = r.from && r.to ? r.from + " to " + r.to : r.from ? "from " + r.from : r.to ? "up to " + r.to : "";
+    const asked = [colour, light, ...kinds.map((k) => k + "s"), span].filter(Boolean).join(", ");
+    let got = await run({ colour, light }), kept = asked, note = "";
+    if (got.error && !got.found) return got.error.replace(/\. (?:Say|Tell|Search).*$/, ".").replace(/^./, (c) => c.toUpperCase());
+    /* nothing is both: the colour matters more, so it is shown alone, said so */
+    if (!got.found && colour && light) {
+      const wide = await run({ colour });
+      if (wide.found) { note = "\nNone of them is also " + light + "."; got = wide; kept = [colour, ...kinds.map((k) => k + "s"), span].filter(Boolean).join(", "); }
+    }
+    const quiet = got.silent.size ? "\nNo answer from " + [...got.silent].join(", ") + " this time." : "";
+    if (!got.found) {
+      return "Nothing " + (asked ? "matches " + asked : "came back") + " for " + about + ".\n"
+        + (got.looked ? "I checked " + got.looked + " picture" + (got.looked === 1 ? "" : "s") + ". The panel keeps what it had." : "The sources hold none. The panel keeps what it had.") + quiet;
+    }
+    out.candidates = { ...out.candidates!, query: about, narrowed: kept, pulled: false };
+    const by = new Map<string, number>();
+    for (const c of out.candidates.items) by.set(c.source, (by.get(c.source) ?? 0) + 1);
+    return got.found + " image" + (got.found === 1 ? "" : "s") + " for " + about + (kept ? ": " + kept : "") + "." + note + "\n"
+      + cap([...by].map(([s, n]) => n + " from " + (NAMES[s] ?? s)).join(", ")) + "."
+      + (colour || light ? "\nPicked from " + got.looked + " by measuring each picture." : "") + quiet;
+  }
+
+  /* what the refine card was set to, when it also carries words of the
+     human's own and so goes to the model */
+  const card = body.refine && typeof body.refine === "object" ? body.refine : null;
+  const own = String(card?.said ?? "").trim();
+  const locked: Record<string, unknown> | null = card && own ? {
+    ...(artistIn(String(card.base ?? "")) ? { artist: artistIn(String(card.base ?? "")) } : {}),
+    ...(COLOURS.some((c) => c === card.colour) ? { colour: card.colour } : {}),
+    ...(LIGHTS.some((l) => l === card.light) ? { light: card.light } : {}),
+    ...(card.from ? { from: card.from } : {}), ...(card.to ? { to: card.to } : {}),
+    ...(Array.isArray(card.mediums) && card.mediums.length === 1 ? { medium: card.mediums[0] } : {}),
+    ...(Array.isArray(card.sources) && card.sources.length ? { sources: card.sources.map(String) } : {}),
+  } : null;
+
   type LoopMsg =
     | { role: "system" | "user" | "assistant"; content: string }
     | { role: "assistant"; content: string | null; tool_calls: unknown[] }
@@ -1070,7 +1190,8 @@ export async function POST(req: Request) {
       "\n- When the human names a kind of work (paintings, prints, drawings, photographs, sculptures, textiles, ceramics, posters, books), set medium on every probe; several kinds means one probe PER kind, never a list in the words." +
       "\n- When the human names a period (the 1920s, before 1900, 1950 to 1979), set from and to in YEARS on every probe — the 1920s is 1920 to 1929, before 1900 is to 1899, a decade to now is from only. Never put decades into the query words; catalogues do not match them." +
       "\n- When the human asks to PULL from, SEE, or SHOW the outside sources, SEARCH — immediately, with the conversation's current theme if they named none. Never describe what a search could do instead of running one." +
-      "\n- Probes are catalogue queries, not sentences: two or three words each. Fold a refinement's mood, light and colour words into SEPARATE short probes — ONE quality plus the subject each ('calm solitude', 'teal solitude'), never every quality glued to every synonym ('solitude calm high contrast teal' matches nothing anywhere). Its kinds, period and sources are facets, not words." +
+      "\n- Probes are catalogue queries, not sentences: two or three words each. Colour and light are NEVER words in a query: set colour and light, which are measured on each picture. A refinement's mood words go in SEPARATE short probes, ONE plus the subject each ('calm solitude'). Kinds, period and sources are facets, not words." +
+      "\n- When the human names an artist, set artist: only their work is kept. Never describe other people's work as theirs." +
       "\n- Are.na's wealth for a mood is its CHANNELS — human-curated collections someone already spent an evening filling ('sad' surfaces channels holding ~1,600 blocks). A probe walks the matched channels for you; probe with the short evocative words a person would NAME a channel (sad, melancholy, grief, longing, blue), not catalogue phrases. matched_at_sources now reports Are.na's real population — when it dwarfs found, the search has only skimmed and should probe again." +
       "\n- A zero-result probe is information — loosen the words and try once more before concluding a source holds nothing." +
       "\n- When the human names where to search (are.na, the Met, or several at once), set sources to those ids on every probe so the search goes only there — never sweep everything and report a subset." +
@@ -1159,6 +1280,20 @@ export async function POST(req: Request) {
     name/description/input_schema flat. Results come back as tool_result
     blocks in a user turn rather than as their own role.
   */
+  /* A reply that reports finds when nothing was searched is a claim about a
+     panel that did not change. It goes back once with that said; a request
+     that plainly asks for an outside search and still gets none is told so. */
+  const wantsOutside = /^\s*(?:refine the outside search|search the museums)/i.test(lastAsk);
+  const canSearch = tools.some((t) => t.function.name === "search_outside");
+  let sentBack = false;
+  const unsearched = () => canSearch && !toolLog.some((t) => t.tool === "search_outside");
+  function sendBack(reply: string): string | null {
+    if (sentBack || !unsearched() || !(wantsOutside || (/light table|outside|museum/i.test(reply) && /\d/.test(reply)))) return null;
+    sentBack = true;
+    return "You ran no outside search this turn, so nothing on the panel changed. If the human asked for new, different or narrower outside images, call search_outside now. Otherwise answer again without reporting any finds.";
+  }
+  const honest = (reply: string) => wantsOutside && unsearched() ? "I did not manage to run that search, so nothing changed. Try it again." : reply;
+
   async function runClaude(): Promise<string> {
     const client = new Anthropic({ timeout: 90_000 });
     /* the FILTERED list, not the constant: both provider paths must offer
@@ -1192,6 +1327,8 @@ export async function POST(req: Request) {
 
       const calls = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
       if (!calls.length) {
+        const again = sendBack(res.content.map((b) => (b.type === "text" ? b.text : "")).join(" "));
+        if (again) { messages.push({ role: "assistant", content: res.content }, { role: "user", content: again }); continue; }
         return res.content
           .filter((b): b is Anthropic.TextBlock => b.type === "text")
           .map((b) => b.text)
@@ -1223,8 +1360,15 @@ export async function POST(req: Request) {
   }
 
   try {
+    if (card && !own) {
+      const reply = await runRefine(card);
+      return Response.json({
+        reply, toolLog, ids: null, proposal: null, sort: null, release: false, picker: null,
+        candidates: out.candidates?.items.length ? out.candidates : null, tagList: null, continuation: consumed,
+      });
+    }
     if (provider() === "anthropic") {
-      const reply = await runClaude();
+      const reply = honest(await runClaude());
       if (out.shownIds === null && !out.proposal && narrowed && ws.length) {
         out.shownIds = ws.slice(0, FIELD_CAP).map((r) => r.id);
         toolLog.push({ tool: "show_field", args: {}, result: JSON.stringify({ shown: out.shownIds.length, auto: true }) });
@@ -1260,7 +1404,7 @@ export async function POST(req: Request) {
           temperature: 0.2,
           ...wire.extra,
           tools,
-          tool_choice: "auto",
+          tool_choice: wantsOutside && unsearched() ? { type: "function", function: { name: "search_outside" } } : "auto",
           messages: msgs,
         }),
         signal: AbortSignal.timeout(90_000),
@@ -1293,7 +1437,9 @@ export async function POST(req: Request) {
         }
         continue;
       }
-      reply = (m.content ?? "").trim();
+      const again = sendBack(m.content ?? "");
+      if (again) { msgs.push({ role: "assistant", content: m.content ?? "" }, { role: "user", content: again }); continue; }
+      reply = honest((m.content ?? "").trim());
       break;
     }
     /* the model may run out of rounds without calling show_field: a working

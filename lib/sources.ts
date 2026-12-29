@@ -26,6 +26,9 @@ export type Candidate = {
   licence: string | null;
   /** the licence on THIS record permits a copy in the archive */
   keepable: boolean;
+  /** a few pixels of the picture, when the record itself carries them; read
+      for colour (lib/tone.ts) and dropped before anything is sent on */
+  preview?: string;
 };
 
 export type Probe = { detail: string; account?: string | null };
@@ -177,22 +180,29 @@ const met: Adapter = {
     };
     const f = medium ? facet[medium] : undefined;
     const span = bounds(years);
-    const s = await getJson<{ objectIDs?: number[] | null }>(
-      "https://collectionapi.metmuseum.org/public/collection/v1/search?hasImages=true" +
+    /* its edge refuses a caller that asks for a lot at once (measured), and
+       every work is a request: twenty at most, five together */
+    limit = Math.min(limit, 20);
+    /* v1/search was retired on 1 October 2026 and answers 410. v1.1 takes the
+       same filters, hands back one page and says the whole count itself. */
+    const s = await getJson<{ total?: number; objectIDs?: number[] | null }>(
+      "https://collectionapi.metmuseum.org/public/collection/v1.1/search?hasImages=true&offset=" + offset + "&limit=" + limit +
       (f ? "&medium=" + f : "") + (span ? "&dateBegin=" + span.from + "&dateEnd=" + span.to : "") +
       "&q=" + encodeURIComponent(withWord(q, medium, f)));
-    /* the full ID list IS the true match count — keep it before slicing.
-       It also makes the Met the one source whose continuation is EXACT:
-       chunk N is literally ids[offset .. offset+limit). */
-    const all = s.objectIDs ?? [];
-    const ids = all.slice(offset, offset + limit);
+    /* offset is the API's own seek, so a continuation is exact */
+    const ids = s.objectIDs ?? [];
+    const total = s.total ?? offset + ids.length;
     const out: Candidate[] = [];
-    /* one round trip per object is the Met's price; pay it eight at a time
-       so a deep probe (count=100) lands in seconds, not half a minute */
-    for (let i = 0; i < ids.length; i += 8) {
-      const chunk = await Promise.all(ids.slice(i, i + 8).map(async (id) => {
+    let refused = 0;
+    const once = <T,>(u: string) => getJson<T>(u).catch(async (e) => {
+      if (/404/.test(String(e))) throw e;
+      await new Promise((r) => setTimeout(r, 500));
+      return getJson<T>(u).catch((x) => { refused++; throw x; });
+    });
+    for (let i = 0; i < ids.length && refused < 5; i += 5) {
+      const chunk = await Promise.all(ids.slice(i, i + 5).map(async (id) => {
         try {
-          const o = await getJson<{
+          const o = await once<{
             objectID: number; title?: string; artistDisplayName?: string;
             primaryImageSmall?: string; primaryImage?: string;
             objectURL?: string; isPublicDomain?: boolean;
@@ -212,8 +222,9 @@ const met: Adapter = {
       }));
       for (const c of chunk) if (c) out.push(c);
     }
+    if (refused && !out.length) throw new SourceError("it is refusing requests for now");
     /* ids.length, not out.length: an ID with no image is still an ID read */
-    return { items: out, total: all.length, exhausted: offset + ids.length >= all.length, consumed: ids.length };
+    return { items: out, total, exhausted: !ids.length || offset + ids.length >= total, consumed: ids.length };
   },
 };
 
@@ -226,7 +237,7 @@ const artic: Adapter = {
     return { detail: n(d.pagination?.total) + " artworks catalogued" };
   },
   async search(q, limit, medium, offset = 0, years) {
-    const fields = "id,title,artist_title,image_id,is_public_domain";
+    const fields = "id,title,artist_title,image_id,is_public_domain,thumbnail";
     /* the .keyword suffix matters: the analysed field matches nothing for an
        exact term, and "The Old Guitarist" only surfaces with it — measured */
     const facet: Partial<Record<Medium, string>> = {
@@ -251,7 +262,7 @@ const artic: Adapter = {
     const page = Math.floor(offset / Math.max(1, limit)) + 1;
     const d = await getJson<{ data?: Array<{
       id: number; title?: string; artist_title?: string | null;
-      image_id?: string | null; is_public_domain?: boolean;
+      image_id?: string | null; is_public_domain?: boolean; thumbnail?: { lqip?: string | null } | null;
     }>; config?: { iiif_url?: string }; pagination?: { total?: number } }>(
       "https://api.artic.edu/api/v1/artworks/search?q=" + encodeURIComponent(withWord(q, medium, f)) + clauses +
       "&limit=" + limit + (page > 1 ? "&page=" + page : "") + "&fields=" + fields);
@@ -268,6 +279,7 @@ const artic: Adapter = {
       fullUrl: a.is_public_domain ? proxied(iiif + "/" + a.image_id + "/full/1686,/0/default.jpg") : null,
       licence: a.is_public_domain ? "public domain" : "in copyright",
       keepable: !!a.is_public_domain,
+      preview: a.thumbnail?.lqip ?? undefined,
     }));
     /* pagination.total here is Elasticsearch's scored-documents count, and
        for any real word it is the ENTIRE catalogue — "sad" reports 132,731
@@ -604,6 +616,17 @@ export function reason(e: unknown): string {
   if (e instanceof SourceError) return e.message;
   if (e instanceof Error) return e.message;
   return "the connection could not be made";
+}
+
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** is this candidate by that person? A source that names no maker (Are.na, the
+    Rijksmuseum's titles) is held to its title instead. */
+export function isBy(c: Candidate, artist: string): boolean {
+  const words = plain(artist).split(/[^a-z0-9]+/).filter(Boolean);
+  const last = words[words.length - 1];
+  if (!last) return true;
+  const said = plain(c.creator ?? c.title).split(/[^a-z0-9]+/);
+  return said.includes(last) && (c.creator === null || words.every((w) => said.includes(w) || w.length < 3 || said.length === 1));
 }
 
 export type OutsideSearch = {

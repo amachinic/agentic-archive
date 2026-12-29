@@ -113,7 +113,11 @@ type ThreadItem =
   | { type: "skills" }
   /* what search_outside found: outside the library, so shown here in the
      conversation rather than on the canvas, which draws by image id */
-  | { type: "candidates"; query: string; items: Candidate[]; totals?: Record<string, number> }
+  | { type: "candidates"; query: string; items: Candidate[]; totals?: Record<string, number>;
+      /* pulled: these joined what the panel held; narrowed: what the refine
+         card kept; mark: how far each source had been read. Going back
+         rebuilds the panel from these. */
+      pulled?: boolean; narrowed?: string; mark?: Record<string, Record<string, number>> }
   /* the follow-up surface after an outside search: colour, light and period
      ramps, the kinds of work, the platforms, and two lines of the human's
      own words — all layered into ONE refined search.
@@ -503,7 +507,10 @@ const SOURCE_NAME: Record<string, string> = {
    past that it is a warehouse, and nobody is looking at image 900. */
 const STRIP_MAX = 1000;
 
-type LightTable = { query: string; items: Candidate[]; totals?: Record<string, number> };
+type LightTable = { query: string; items: Candidate[]; totals?: Record<string, number>; narrowed?: string;
+  /* when this set replaced the last: a new one starts at its top */
+  at?: number };
+type RefineAsk = { base: string; colour: string | null; light: string | null; mediums: string[]; from: number | null; to: number | null; sources: string[]; said: string };
 
 /*
   A PULL adds to the strip; a new search replaces it.
@@ -516,11 +523,11 @@ type LightTable = { query: string; items: Candidate[]; totals?: Record<string, n
 */
 function mergeCandidates(
   prev: LightTable | null,
-  next: { query?: unknown; items: Candidate[]; totals?: Record<string, number>; pulled?: boolean },
+  next: { query?: unknown; items: Candidate[]; totals?: Record<string, number>; pulled?: boolean; narrowed?: string },
 ): LightTable {
   const query = String(next.query ?? "");
-  const totals = { ...(prev?.totals ?? {}), ...(next.totals ?? {}) };
-  if (!prev || !next.pulled) return { query, items: next.items.slice(0, STRIP_MAX), totals };
+  if (!prev || !next.pulled) return { query, items: next.items.slice(0, STRIP_MAX), totals: next.totals ?? {}, at: Date.now(), ...(next.narrowed ? { narrowed: next.narrowed } : {}) };
+  const totals = { ...(prev.totals ?? {}), ...(next.totals ?? {}) };
   const seen = new Set(prev.items.map((c) => c.source + ":" + c.remoteId));
   const items = prev.items.slice();
   for (const c of next.items) {
@@ -531,16 +538,24 @@ function mergeCandidates(
   /* the label keeps every distinct probe behind the strip, not just the
      last pull's wording */
   const label = [...new Set([...prev.query.split(", "), ...query.split(", ")].filter(Boolean))].join(", ");
-  return { query: label, items, totals };
+  return { ...prev, query: label, items, totals };
 }
 
-function RefineBlock({ item, busy, platforms, onGo }: {
+/** the panel as a stretch of the chat left it, and how far it had read */
+function tableAfter(items: ThreadItem[]): { table: LightTable | null; mark: Record<string, Record<string, number>> } {
+  let table: LightTable | null = null, mark: Record<string, Record<string, number>> = {};
+  for (const x of items) if (x.type === "candidates") { table = mergeCandidates(table, x); mark = x.mark ?? {}; }
+  return { table, mark };
+}
+
+function RefineBlock({ item, busy, platforms, onGo, onBack }: {
   item: Extract<ThreadItem, { type: "refine" }>;
   busy: boolean;
   /* every source switched on, so the platform row offers the whole reach and
      not only where the last search happened to land; null until known */
   platforms: string[] | null;
-  onGo: (text: string) => void;
+  onGo: (text: string, ask: RefineAsk) => void;
+  onBack: () => void;
 }) {
   const [hue, setHue] = useState(0);
   const [light, setLight] = useState(REFINE_LIGHT_ANY);
@@ -576,26 +591,24 @@ function RefineBlock({ item, busy, platforms, onGo }: {
     else if (!s.endsWith(".")) s += ".";
     return s;
   };
-  const go = () => { if (chosen && !off) onGo(compose()); };
+  const go = () => { if (chosen && !off) onGo(compose(), {
+    base: item.base,
+    colour: hue ? REFINE_HUES[hue] : null, light: light === REFINE_LIGHT_ANY ? null : REFINE_LIGHTS[light],
+    mediums, from: years?.from ?? null, to: years?.to ?? null, sources: picked, said,
+  }); };
 
   if (spent && item.sent !== "-") {
-    /* The refinement that went, kept as the block's receipt — and, while the
-       wording it narrowed FROM is still known, a way back out of it. A
+    /* The refinement that went, kept as the block's receipt, and the way
+       back out of it: the chat and the panel return to before it. A
        refinement that misses is an ordinary event: it should cost one click
        to undo, not a retyped search, and it should not need admitting to. */
     return (
       <div className="agent-refine is-spent">
         <span className="mono-label">refined</span>
         <p>{item.sent}</p>
-        {item.prev && (
-          <button
-            className="agent-refine__back"
-            disabled={busy}
-            onClick={() => onGo("That narrowed it the wrong way. Go back to the search for " + item.prev + " as it was, and keep what it found.")}
-          >
-            not what I meant — go back
-          </button>
-        )}
+        <button className="agent-refine__back" disabled={busy} onClick={onBack}>
+          not what I meant, go back
+        </button>
       </div>
     );
   }
@@ -964,7 +977,7 @@ export default function GraphView({
      panel's right edge, slid out from behind it. It opens DURING the turn —
      the moment the historian's row starts playing — and holds the images;
      the thread keeps only a one-line trace that can reopen it. */
-  const [lightTable, setLightTable] = useState<{ query: string; items: Candidate[]; totals?: Record<string, number> } | null>(null);
+  const [lightTable, setLightTable] = useState<LightTable | null>(null);
   /* The search's odometer, held here because the server holds nothing between
      requests: query → source → how many that source has already handed over.
      Echoed back on every turn, which is the whole reason "pull more" can
@@ -1409,7 +1422,8 @@ export default function GraphView({
      it can be stopped */
   const [attached, setAttached] = useState<Attached | null>(null);
   const filesRef = useRef(new Map<string, File>());
-  const [aside, setAside] = useState<{ n: number; thread: ThreadItem[]; canvas: CanvasState; steps: Exchange[] } | null>(null);
+  const [aside, setAside] = useState<{ n: number; thread: ThreadItem[]; canvas: CanvasState; steps: Exchange[];
+    table: LightTable | null; open: boolean; mark: Record<string, Record<string, number>> } | null>(null);
   const runRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const headRunning = thread.some((x) => x.type === "head" && x.status === "running");
@@ -2197,6 +2211,7 @@ export default function GraphView({
     if (tool === "search_outside") {
       return "“" + String(args.query ?? "") + "”"
         + (args.medium ? " · " + String(args.medium) + "s" : "")
+        + [args.colour, args.light].filter(Boolean).map((x) => " · " + String(x)).join("")
         + (args.source ? " · " + String(args.source) : "");
     }
     return "";
@@ -2216,6 +2231,7 @@ export default function GraphView({
     /* search_outside: total_matched is the population the sources reported,
        so a capped preview never reads as everything there is */
     if (r.found != null) {
+      if (r.looked_at != null) return { text: im(r.found) + " of " + f(r.looked_at) + " checked", miss: Number(r.found) === 0 };
       const of = typeof r.total_matched === "number" && r.total_matched > Number(r.found) ? " of about " + f(r.total_matched) : "";
       return { text: f(r.found) + of + ", " + f(r.keepable ?? 0) + " free to keep", miss: Number(r.found) === 0 };
     }
@@ -2353,20 +2369,27 @@ export default function GraphView({
     setPromptIds(c.promptIds); setFieldSort(c.fieldSort); setFilterTags(c.filterTags);
     setSearchQ(c.search); setAppliedQ(c.search);
   }
-  function goBack(i: number) {
+  function goBack(i: number, words = true) {
     const m = thread[i];
     if (m?.type !== "msg" || m.role !== "user") return;
     if (promptBusy) stopPrompt(false);
     const n = thread.slice(i).filter((x) => x.type === "msg" && x.role === "user").length;
-    setAside({ n, thread: thread.map(restoreItem), canvas: hereNow(), steps: stepsRef.current });
+    setAside({ n, thread: thread.map(restoreItem), canvas: hereNow(), steps: stepsRef.current, table: lightTable, open: ltOpen, mark: continuationRef.current });
     if (i === 0) skipBootRef.current = true;
     quietRef.current = true;
     /* the choices that stood there are live again */
-    setThread(thread.slice(0, i).map((x, k) => (k === i - 1 && (x.type === "ctas" || x.type === "pick") ? { ...x, picked: null } : x)));
+    setThread(thread.slice(0, i).map((x, k) => (k === i - 1 && (x.type === "ctas" || x.type === "pick") ? { ...x, picked: null } : k === i - 1 && x.type === "refine" ? { ...x, sent: null } : x)));
+    /* the panel of outside finds goes back too, if what is going changed it */
+    if (thread.slice(i).some((x) => x.type === "candidates")) {
+      const was = tableAfter(thread.slice(0, i));
+      continuationRef.current = was.mark;
+      if (was.table) setLightTable(was.table);
+      setLtOpen(!!was.table);
+    }
     if (m.before) putCanvas(m.before);
     stepsRef.current = stepsRef.current.slice(0, Math.max(0, stepsRef.current.length - n));
     setSteps(stepsRef.current.length);
-    setDraft(m.content); setAttached(m.files?.[0] ?? null);
+    setDraft(words ? m.content : ""); setAttached(m.files?.[0] ?? null);
     logLedger("you", "went back to before “" + m.content + "”");
     composerRef.current?.focus();
   }
@@ -2375,17 +2398,18 @@ export default function GraphView({
   const [leaving, setLeaving] = useState<number | null>(null);
   const goBackRef = useRef(goBack);
   goBackRef.current = goBack;
-  function revertTo(i: number) {
+  function revertTo(i: number, words = true) {
     if (leaving !== null) return;
     if (promptBusy) stopPrompt(false);
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { goBack(i); return; }
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { goBack(i, words); return; }
     setLeaving(i);
-    setTimeout(() => { goBackRef.current(i); setLeaving(null); }, 140);
+    setTimeout(() => { goBackRef.current(i, words); setLeaving(null); }, 140);
   }
   function bringBack() {
     if (!aside) return;
     quietRef.current = true;
     setThread(aside.thread); putCanvas(aside.canvas);
+    setLightTable(aside.table); setLtOpen(aside.open); continuationRef.current = aside.mark;
     stepsRef.current = aside.steps; setSteps(aside.steps.length);
     setAside(null); setDraft(""); setAttached(null);
   }
@@ -3015,7 +3039,7 @@ export default function GraphView({
 
   /** whole: ask the same thing of the entire library, dropping whatever
       narrows it now (a search that found nothing inside a filter) */
-  async function sendPrompt(override?: string, whole = false) {
+  async function sendPrompt(override?: string, whole = false, refine?: RefineAsk) {
     const tagsNow = whole ? [] : filterTags;
     const qNow = whole ? "" : effectiveQ;
     const text = (override ?? draft).trim();
@@ -3032,7 +3056,7 @@ export default function GraphView({
     }
     /* a task the map recognises whole goes straight to its component; the
        agent gets everything it does not */
-    const task = resolveTask(text, {
+    const task = refine ? null : resolveTask(text, {
       terms: keyterms, narrowed: narrowedNow,
       selected: selected === null ? null : { id: selected, artist: selectedArtist },
     });
@@ -3067,6 +3091,8 @@ export default function GraphView({
           /* the image open in the image panel: what "this one" means */
           selected,
           continuation: continuationRef.current,
+          /* the refine card's settings, run as they stand */
+          ...(refine ? { refine } : {}),
           /* what the table already shows — the identities, not just the
              count, so a pull dedupes against the real table and the number
              the agent quotes is the number the human can see */
@@ -3121,7 +3147,9 @@ export default function GraphView({
         logLedger("curator", "proposed “" + d.proposal.name + "” · " + d.proposal.ids.length + " images");
       }
       if (d.candidates && Array.isArray(d.candidates.items) && d.candidates.items.length) {
-        setThread((it) => [...it, { type: "candidates", query: String(d.candidates.query ?? ""), items: d.candidates.items, totals: d.candidates.totals }]);
+        setThread((it) => [...it, { type: "candidates", query: String(d.candidates.query ?? ""), items: d.candidates.items, totals: d.candidates.totals,
+          pulled: d.candidates.pulled === true, mark: continuationRef.current,
+          ...(d.candidates.narrowed ? { narrowed: d.candidates.narrowed } : {}) }]);
         logLedger("historian", "searched outside · " + d.candidates.items.length + " candidates");
       }
       closeHead("replied");
@@ -3154,7 +3182,7 @@ export default function GraphView({
         /* down a chain of refinements the subject stays the human's subject;
            the probes' own words (three qualities glued to three synonyms)
            are not what the next sentence should open with */
-        const chained = !!prev && /^Refine the outside search for /.test(text);
+        const chained = !!prev && !!refine;
         const base = chained ? prev.base : query;
         const prevWords = prev ? (prev.query ?? prev.base) : null;
         setThread((it) => [...it, {
@@ -3167,6 +3195,10 @@ export default function GraphView({
           remaining: pop ? Math.max(0, pop - taken) : null,
           prev: prevWords && prevWords !== query ? prevWords : null,
         }]);
+      } else if (refine) {
+        /* nothing matched: the card comes back, to ask for something else */
+        const was = [...thread].reverse().find((x) => x.type === "refine");
+        if (was?.type === "refine") setThread((it) => [...it, { ...was, sent: null }]);
       } else if (d.picker && typeof d.picker.kind === "string") {
         const { kind, query } = d.picker as { kind: string; query?: string };
         setThread((it) => [...it, { type: "pick", kind, scope: "library", ...(query ? { query } : {}), picked: null }]);
@@ -4656,9 +4688,13 @@ export default function GraphView({
                             item={m}
                             busy={promptBusy}
                             platforms={connected}
-                            onGo={(text) => {
+                            onBack={() => {
+                              const k = thread.findIndex((x, j) => j > i && x.type === "msg" && x.role === "user");
+                              if (k > 0) revertTo(k, false);
+                            }}
+                            onGo={(text, ask) => {
                               setThread((it) => it.map((x, j) => (j === i && x.type === "refine" ? { ...x, sent: text } : x)));
-                              void sendPrompt(text);
+                              void sendPrompt(text, false, ask);
                             }}
                           />
                         );
@@ -4675,7 +4711,7 @@ export default function GraphView({
                             </div>
                             <button
                               className="agent-cands__open"
-                              onClick={() => { setLightTable({ query: m.query, items: m.items, totals: m.totals }); setLtOpen(true); }}
+                              onClick={() => { setLightTable(mergeCandidates(null, m)); setLtOpen(true); }}
                             >
                               on the light table
                             </button>
@@ -4826,10 +4862,10 @@ export default function GraphView({
                 {lightTable && (
                   <aside className={"lighttable" + (ltOpen ? " is-in" : "")} aria-label="Outside finds, temporary">
                     <div className="lt__head">
-                      <span className="lt__t">from outside · temporary</span>
+                      <span className="lt__t">from outside · {lightTable.narrowed || "temporary"}</span>
                       <span className="lt__sub">nothing is written</span>
                     </div>
-                    <div className="lt__grid">
+                    <div className="lt__grid" key={lightTable.at ?? 0}>
                       {lightTable.items.map((c) => (
                         <a
                           key={c.source + c.remoteId}
@@ -4839,13 +4875,13 @@ export default function GraphView({
                           rel="noreferrer noopener"
                           title={c.title + (c.creator ? " — " + c.creator : "") + (c.licence ? " · " + c.licence : "")}
                         >
-                          <span className="lt__tile">
+                          <span className={"lt__tile" + (c.thumbUrl ? "" : " is-dead")}>
                             {/* the chain: the source DIRECT (the viewer's own
                                 network is usually welcome where a server's is
                                 flagged) -> the Atlas proxy (header-bearing,
                                 CDN-cached) -> the title card. One hop each. */}
                             <img
-                              src={c.thumbUrl!}
+                              src={c.thumbUrl ?? undefined}
                               alt={c.title}
                               loading="lazy"
                               decoding="async"

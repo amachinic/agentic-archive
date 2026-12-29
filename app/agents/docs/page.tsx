@@ -62,7 +62,7 @@ const TOOLS: [string, string, string, "Canvas" | "Nothing" | "Asks first"][] = [
   ["release_field", "Curator", "Brings everything back", "Canvas"],
   ["list_tags", "Curator", "Opens the tag list", "Nothing"],
   ["open_picker", "Curator", "Opens a searchable list of one category", "Nothing"],
-  ["search_outside", "Historian", "Searches the connected sources", "Nothing"],
+  ["search_outside", "Historian", "Searches the connected sources; colour and light are measured from each picture", "Nothing"],
   ["propose_folder", "Media Manager", "Stages a folder for you to accept", "Asks first"],
 ];
 
