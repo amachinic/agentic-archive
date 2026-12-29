@@ -252,11 +252,22 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
 }
 .sidebar.is-collapsed .sidebar__mark { font-size: 0; letter-spacing: 0; gap: 0; }
 .sidebar.is-collapsed .sidebar__meta { display: none; } /* count + theme toggle */
-.sidebar.is-collapsed .nav-group { display: none; }
-.sidebar.is-collapsed .nav-group[aria-label="Library"] {
-  display: block;
-  padding: 0 9px;
+/* only the mark: "read only" has no room here and pushed the logo off centre */
+.sidebar.is-collapsed .sidebar__demo { display: none; }
+/* every group stays, as icons; a hairline says where one ends */
+.sidebar.is-collapsed .nav-group { padding: 0 9px; margin-bottom: 0; }
+.sidebar.is-collapsed .nav-group + .nav-group {
+  border-top: 1px solid var(--border);
+  margin-top: 10px; padding-top: 10px;
 }
+.sidebar.is-collapsed .nav-group:has(.nav-empty) { display: none; }
+.sidebar.is-collapsed .nav-empty,
+.sidebar.is-collapsed .tree-actions,
+.sidebar.is-collapsed .tree-row .tree-caret { display: none; }
+.nav-item__icon--rail { display: none; }
+.sidebar.is-collapsed .nav-item__icon--rail { display: block; }
+/* sub-folders step back, except the one you are in */
+.sidebar.is-collapsed .tree-row:not([data-depth="0"]):not(:has(.is-active)) { display: none; }
 .sidebar.is-collapsed .nav-group__title { display: none; }
 .sidebar.is-collapsed .nav-item {
   justify-content: center;
@@ -363,7 +374,8 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   border-top: 1px solid var(--border);
   padding: var(--space-2) 0 var(--space-2);
 }
-.sidebar.is-collapsed .sidebar__foot { display: none; }
+.sidebar.is-collapsed .stat-card { display: none; }
+.sidebar.is-collapsed .sidebar__dedupe { font-size: 0; gap: 0; padding: 0; border-color: transparent; }
 
 /* ---- Sidebar rhythm ----
    ONE system, two rails. Hover chips and cards sit on the outer rail at

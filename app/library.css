@@ -2484,13 +2484,20 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 
 /* the inspector's close: a frosted disc over the image, so it reads on any
    frame; the X itself is generous enough to hit without aiming */
+.inspector__bar { position: sticky; top: 0; height: 0; z-index: 6; }
+.inspector__back {
+  right: auto !important; left: 10px;
+  width: auto !important; padding: 0 12px 0 9px;
+  display: flex !important; align-items: center; gap: 6px; font-size: var(--font-body-xs);
+}
 .inspector__x {
   position: absolute; top: 10px; right: 10px;
   width: 34px; height: 34px;
   display: grid; place-items: center;
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: var(--radius-md);
-  background: rgba(20, 20, 20, 0.45);
+  /* dark enough to read over the panel's own text once it scrolls */
+  background: rgba(20, 20, 20, 0.66);
   backdrop-filter: blur(14px);
   color: #fff; cursor: pointer;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
@@ -2944,6 +2951,83 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   .fieldskel__card { animation: none; opacity: 0.42; }
 }
 
+/* ---- choosing one value from a category (components/KeytermPicker.tsx) ----
+   A phone's country list: find box, letters, a row is a destination. */
+.kp {
+  --kp-dim: color-mix(in srgb, var(--text-primary) 48%, transparent);
+  --kp-rule: color-mix(in srgb, var(--border) 70%, transparent);
+  --kp-bg: color-mix(in srgb, var(--text-primary) 2%, var(--surface));
+  display: flex; flex-direction: column; max-height: 420px; flex: none;
+  border: 1px solid var(--kp-rule); border-radius: var(--radius-lg);
+  background: var(--kp-bg); overflow: hidden;
+  animation: content-fade var(--motion-panel, 420ms) var(--motion-ease) both;
+}
+.kp--long { height: 420px; }
+.kp__find {
+  flex: none; display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 8px 0 13px;
+  border-bottom: 1px solid var(--kp-rule); color: var(--text-muted);
+}
+.kp__find svg { flex: none; }
+.kp__find input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 14px; color: var(--text-primary); }
+.kp__find input::placeholder { color: var(--kp-dim); }
+.kp__find button {
+  flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--radius-md);
+  background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.kp__scope { flex: none; display: flex; gap: 4px; padding: 8px 10px 4px; }
+.kp__scope button {
+  border: 0; border-radius: 99px; background: transparent; cursor: pointer; padding: 5px 11px;
+  font-size: 12px; line-height: 16px; color: var(--text-secondary);
+}
+.kp__scope button i { font-style: normal; margin-left: 4px; color: var(--kp-dim); font-variant-numeric: tabular-nums; }
+.kp__scope button.on { background: var(--accent); color: var(--on-accent); }
+.kp__scope button.on i { color: color-mix(in srgb, var(--on-accent) 60%, transparent); }
+.kp__body { flex: 1; min-height: 0; display: flex; }
+.kp__list { position: relative; flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 6px 8px; }
+.kp--long .kp__list { scrollbar-width: none; padding-right: 2px; }
+.kp--long .kp__list::-webkit-scrollbar { display: none; }
+.kp__list h4 {
+  position: sticky; top: -4px; z-index: 1; margin: 0; padding: 9px 8px 5px;
+  background: var(--kp-bg);
+  font-family: var(--font-mono); font-size: 10px; font-weight: 400; letter-spacing: 0.06em; text-transform: uppercase; color: var(--kp-dim);
+}
+.kp__row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 34px; padding: 6px 8px;
+  border: 0; border-radius: var(--radius-md); background: transparent; cursor: pointer; text-align: left;
+  font-size: 14px; line-height: 20px; color: var(--text-primary);
+}
+.kp__row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp__row i { flex: none; font-style: normal; font-size: 12px; color: var(--kp-dim); font-variant-numeric: tabular-nums; }
+.kp__row.is-active { background-color: var(--cta-wash); }
+.kp__az {
+  flex: none; width: 26px; display: flex; flex-direction: column; padding: 6px 0;
+  cursor: pointer; user-select: none; touch-action: none;
+}
+.kp__az span {
+  flex: 1; min-height: 0; display: grid; place-items: center;
+  font-size: 10px; line-height: 1; color: var(--text-secondary);
+}
+.kp__az span.is-empty { color: color-mix(in srgb, var(--text-primary) 24%, transparent); }
+.kp__az span.is-here { color: var(--on-accent); background: var(--accent); border-radius: 99px; margin: 0 5px; }
+.kp__az span:hover:not(.is-here) { color: var(--text-primary); }
+.kp__none { padding: 16px 8px; font-size: 13px; color: var(--text-secondary); }
+.kp__none p { margin: 0 0 10px; }
+.kp__none button {
+  border: 0; border-radius: 99px; padding: 7px 13px; cursor: pointer; font-size: 13px;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent); color: var(--text-primary);
+}
+
+/* what an answer found, under the reply (components/WorksStrip.tsx) */
+.works { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; align-items: center; }
+.works__pic {
+  flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: var(--radius-md); overflow: hidden; cursor: pointer;
+  transition: opacity var(--motion-duration) var(--motion-ease);
+}
+.works__pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.works__pic:hover { opacity: 0.8; }
+.works__pic.is-on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent); }
+.works__more { padding-left: 5px; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
 /* ---- Rules that must come LAST ----
    library.css loads after globals.css, so a panel rule here outranks the
    phone and reduced-motion rules globals.css writes for the same panel.
@@ -2956,7 +3040,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 }
 @media (prefers-reduced-motion: reduce) {
   .graph-below, .inspector-shell, .inspector, .graph-drop,
-  .lighttable.is-in, .graph-drillwrap, .flist, .fcar {
+  .lighttable.is-in, .graph-drillwrap, .flist, .fcar, .kp {
     animation: none;
   }
 }

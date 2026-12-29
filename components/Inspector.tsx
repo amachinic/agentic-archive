@@ -155,9 +155,26 @@ export default function Inspector({
     router.refresh();
   }
 
+  /* the way out never scrolls away: a bar of no height, stuck to the top of
+     the scroller, holding the X at the right corner (and Back at the left) */
+  const bar = (
+    <div className="inspector__bar">
+      <button className="inspector__x" onClick={onClose} aria-label="Close inspector" title="Close">
+        <IconX width={18} height={18} />
+      </button>
+      {onBack && (
+        <button className="inspector__x inspector__back" onClick={onBack} aria-label="Back to previous image">
+          <IconArrowLeft width={13} height={13} />
+          Back
+        </button>
+      )}
+    </div>
+  );
+
   if (!img) {
     return (
       <aside className="inspector" aria-label="Image details">
+        {bar}
         <div style={{ padding: "var(--space-4)", display: "flex", gap: 10, alignItems: "center" }}>
           <span className="spin" /> <span className="mono-label">Loading</span>
         </div>
@@ -174,28 +191,11 @@ export default function Inspector({
 
   return (
     <aside className="inspector" aria-label="Image details">
-      <div style={{ position: "relative" }}>
+      {bar}
+      <div>
         <a href={"/api/img/" + img.id + "?full=1"} target="_blank" rel="noreferrer" title="Open original">
           <img className="inspector__img" src={"/api/img/" + img.id} alt={img.ai_title || img.filename} />
         </a>
-        <button
-          className="inspector__x"
-          onClick={onClose}
-          aria-label="Close inspector"
-        >
-          <IconX width={18} height={18} />
-        </button>
-        {onBack && (
-          <button
-            className="btn is-ghost"
-            style={{ position: "absolute", top: 8, left: 8, background: "rgba(0,0,0,0.45)", color: "#fff", border: 0 }}
-            onClick={onBack}
-            aria-label="Back to previous image"
-          >
-            <IconArrowLeft width={13} height={13} />
-            Back
-          </button>
-        )}
       </div>
 
       <div className="inspector__body">

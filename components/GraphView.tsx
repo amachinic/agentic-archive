@@ -30,6 +30,9 @@ import { loadConvos, saveConvos, newConvoId, type Convo } from "@/lib/conversati
 import ThemeToggle from "./ThemeToggle";
 import ToolCheck from "./ToolCheck";
 import TagList from "./TagList";
+import KeytermPicker, { type PickItem, type PickScope } from "./KeytermPicker";
+import WorksStrip from "./WorksStrip";
+import { resolveTask } from "@/lib/tasks";
 import type { PixMode } from "./ArchetypePix";
 import type { ChatMsg } from "@/lib/vision";
 
@@ -79,7 +82,12 @@ type ThreadItem =
   /* tags: a reply that opened the tag list carries its scope, and the list
      draws under the sentence from the field data (components/TagList.tsx).
      ids null is the whole library. */
-  | { type: "msg"; role: "user" | "assistant"; content: string; tags?: { ids: number[] | null } }
+  | { type: "msg"; role: "user" | "assistant"; content: string; tags?: { ids: number[] | null };
+      /* works: what the answer found, as a row of thumbnails under it */
+      works?: number[] }
+  /* the picker for one category (components/KeytermPicker.tsx). The lists
+     are read live from the field, so only where it opened is kept. */
+  | { type: "pick"; kind: string; scope: PickScope; query?: string; picked: string | null }
   /* at / end: when the step started and finished (ms), for the task card's
      timings; absent on conversations saved before they were kept */
   | { type: "tool"; tool: string; detail: string; result: string; status: "running" | "done"; at?: number; end?: number }
@@ -165,6 +173,8 @@ type Step = {
   thread: ThreadItem[];
   promptIds: number[] | null;
   fieldSort: FieldSortMode | null;
+  filterTags: string[];
+  search: string;
   action: Action;
 };
 type OutRow = { icon: "folder" | "foldercheck" | "drive" | "check"; text: string };
@@ -174,6 +184,7 @@ type OutRow = { icon: "folder" | "foldercheck" | "drive" | "check"; text: string
    can never drift apart */
 const COMMANDS = [
   { cmd: "/find", key: "find", label: "Find something", hint: "search the library, re-form the field", arch: "curator" },
+  { cmd: "/artists", key: "pick:artist:auto", label: "Browse the artists", hint: "every artist, A to Z, with a search", arch: "curator" },
   { cmd: "/filter", key: "filter", label: "Filter by keyterm", hint: "a category, then a keyterm in it", arch: "curator" },
   { cmd: "/tags", key: "tags", label: "List the tags", hint: "every keyterm on the field, by kind", arch: "curator" },
   { cmd: "/sort", key: "sort", label: "Sort the canvas", hint: "re-order the spiral by colour or light", arch: "curator" },
@@ -194,6 +205,7 @@ const TOOL_META: Record<string, { who: string; mode: PixMode; task: string; done
   show_field: { who: "curator", mode: "forms", task: "re-forming the field", done: "re-formed the field" },
   sort_field: { who: "curator", mode: "forms", task: "re-ordering the grid", done: "re-ordered the grid" },
   release_field: { who: "curator", mode: "forms", task: "releasing the field", done: "released the field" },
+  open_picker: { who: "curator", mode: "scan", task: "opening the list", done: "opened the list" },
   list_tags: { who: "curator", mode: "scan", task: "reading the tags", done: "read the tags" },
   search_outside: { who: "historian", mode: "seek", task: "searching the connected sources", done: "searched the connected sources" },
   propose_folder: { who: "media manager", mode: "drop", task: "staging a folder for your accept", done: "staged a folder for your accept" },
@@ -220,7 +232,10 @@ const CTA_ICON: Record<string, IconFn> = {
 const ctaIcon = (key: string): IconFn | null =>
   key.startsWith("folder:") || key.startsWith("into:") ? IconFolder
     : key.startsWith("disk:") ? IconDrive
-    : key.startsWith("term:") ? IconTag
+    : /^(?:pick|only|within):/.test(key) ? (key.startsWith("pick:artist") ? IconAgent : IconTag)
+    : key.startsWith("like:") ? IconSparkle
+    : key.startsWith("outside:") ? IconSearch
+    : key === "lift" ? IconRefresh
     : CTA_ICON[key] ?? null;
 
 const CTA_META: Record<string, CtaOpt> = {
@@ -228,6 +243,7 @@ const CTA_META: Record<string, CtaOpt> = {
   dedupe: { key: "dedupe", label: "Find duplicates", sub: "archivist" },
   timeline: { key: "timeline", label: "Ledger", sub: "archivist" },
   find: { key: "find", label: "Find something", sub: "curator" },
+  artists: { key: "pick:artist:auto", label: "Browse the artists", sub: "curator" },
   filter: { key: "filter", label: "Filter by keyterm", sub: "curator" },
   tags: { key: "tags", label: "List the tags", sub: "curator" },
   sort: { key: "sort", label: "Sort the canvas", sub: "curator" },
@@ -238,17 +254,17 @@ const CTA_META: Record<string, CtaOpt> = {
   "save-local": { key: "save-local", label: "Save to a local folder", sub: "media manager" },
   skills: { key: "skills", label: "Other agent skills", sub: "atlas" },
 };
-const HOME_CTAS: CtaOpt[] = [CTA_META.find, CTA_META.sort, CTA_META.save, CTA_META.tag, CTA_META.skills];
+const HOME_CTAS: CtaOpt[] = [CTA_META.find, CTA_META.artists, CTA_META.filter, CTA_META.sort, CTA_META.save, CTA_META.tag, CTA_META.skills];
 /* The hosted archive reads. The agent runs there, so finding is offered and so
    is everything the field does on its own. What is not offered is what writes:
    tag changes the archive and save files a folder, and both are refused by the
    middleware, so putting them here would be offering a 403. */
-const READ_ONLY_CTAS: CtaOpt[] = [CTA_META.find, CTA_META.filter, CTA_META.sort, CTA_META.skills];
+const READ_ONLY_CTAS: CtaOpt[] = [CTA_META.find, CTA_META.artists, CTA_META.filter, CTA_META.sort, CTA_META.skills];
 
 /* everything Atlas can actually do today, under the archetype that owns it */
 const SKILLS: { arch: string; note: string; keys: string[] }[] = [
   { arch: "Archivist", note: "knows what things are", keys: ["tag", "dedupe", "timeline"] },
-  { arch: "Curator", note: "decides what belongs together", keys: ["find", "filter", "tags", "sort", "post-release"] },
+  { arch: "Curator", note: "decides what belongs together", keys: ["find", "artists", "filter", "tags", "sort", "post-release"] },
   { arch: "Media Manager", note: "puts things where they live", keys: ["save-new", "save-existing", "save-local"] },
 ];
 
@@ -1411,7 +1427,7 @@ export default function GraphView({
   /* a live set of suggestions ends the thread: the offers above the
      composer step aside, so only one set of next moves shows at a time */
   const lastItem = thread[thread.length - 1];
-  const suggesting = !!lastItem && lastItem.type === "ctas" && !lastItem.picked;
+  const suggesting = !!lastItem && (lastItem.type === "ctas" || lastItem.type === "pick") && !lastItem.picked;
   const headRunning = thread.some((x) => x.type === "head" && x.status === "running");
 
   /* ---- History: the panel's memory ----
@@ -1775,6 +1791,29 @@ export default function GraphView({
       const h = wrapRef.current?.clientHeight ?? 800;
       s.oy = 140 - h / 2 - topY * s.scale;
     }
+    /* a handful of results is an answer: all of it belongs in sight, in the
+       part of the canvas the open panels leave free */
+    const wrap = wrapRef.current?.getBoundingClientRect();
+    if (wrap && s.nodes.length > 0 && s.nodes.length <= 60 && raw.nodes.length > 60) {
+      let l = wrap.left, r = wrap.right, b = wrap.bottom;
+      const chat = document.querySelector(".graph-below--chat:not(.is-collapsed)")?.getBoundingClientRect();
+      if (chat && chat.width > 0) {
+        if (chat.width > wrap.width * 0.8) b = Math.min(b, chat.top); // a phone's sheet
+        else r = Math.min(r, chat.left);
+      }
+      const insp = document.querySelector(".inspector-shell")?.getBoundingClientRect();
+      if (insp && insp.width > 0 && insp.right < r) l = Math.max(l, insp.right);
+      const fw = r - l, fh = b - wrap.top;
+      if (fw > 160 && fh > 120) {
+        const xs = s.nodes.map((n) => n.x), ys = s.nodes.map((n) => n.y);
+        const x0 = Math.min(...xs) - CARD_W, x1 = Math.max(...xs) + CARD_W, y0 = Math.min(...ys) - 120, y1 = Math.max(...ys) + 120;
+        const fit = Math.max(0.3, Math.min(0.8, fw / (x1 - x0), fh / (y1 - y0)));
+        s.scale = fit;
+        s.ox = (l + r) / 2 - (wrap.left + wrap.right) / 2 - ((x0 + x1) / 2) * fit;
+        s.oy = (wrap.top + b) / 2 - (wrap.top + wrap.bottom) / 2 - ((y0 + y1) / 2) * fit;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterTags, promptIds, effectiveQ, fieldSort]);
 
   /* ---- render loop: spawn management + paint ---- */
@@ -2309,13 +2348,15 @@ export default function GraphView({
     ledger.current.push({ t: String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"), who, what });
   }
   function pushStep(action: Action) {
-    stepsRef.current.push({ thread, promptIds, fieldSort, action });
+    stepsRef.current.push({ thread, promptIds, fieldSort, filterTags, search: appliedQ, action });
     setSteps(stepsRef.current.length);
   }
   function restore(st: Step) {
     setThread(st.thread);
     setPromptIds(st.promptIds);
     setFieldSort(st.fieldSort);
+    setFilterTags(st.filterTags);
+    setSearchQ(st.search); setAppliedQ(st.search);
     setSteps(stepsRef.current.length);
   }
   /** undo ONE exchange: the last response and its change to the canvas go,
@@ -2365,9 +2406,108 @@ export default function GraphView({
   }
 
   const retireCtas = () => setThread((it) => it.map((x) =>
-    x.type === "ctas" && !x.picked ? { ...x, picked: "-" }
+    (x.type === "ctas" || x.type === "pick") && !x.picked ? { ...x, picked: "-" }
     : x.type === "refine" && x.sent === null ? { ...x, sent: "-" }
     : x));
+
+  /* ---- what the chat knows before it answers ----
+     The task map (lib/tasks.ts, docs/task-map.md) runs on these: what is
+     showing, what narrows it, and what that set divides into. Read from the
+     field's own data, so a count in the chat is the count on the canvas. */
+  const kindOfTerm = useMemo(() => new Map(keyterms.map((t) => [t.name, t.kind])), [keyterms]);
+  const kindOf = (name: string) => kindOfTerm.get(name) ?? "tag";
+  /** the images a combination of narrowings leaves, by the canvas's rules */
+  function setFor(tags: string[], ids: number[] | null, q: string): RawNode[] {
+    const by = new Map<string, string[]>();
+    for (const t of tags) by.set(kindOf(t), [...(by.get(kindOf(t)) ?? []), t]);
+    const groups = [...by.values()];
+    const keep = ids ? new Set(ids) : null;
+    return raw.nodes.filter((n) =>
+      (!keep || keep.has(n.id))
+      && groups.every((g) => g.some((t) => n.tags.includes(t)))
+      && (!q || n.label.toLowerCase().includes(q) || n.tags.some((t) => t.toLowerCase().includes(q))));
+  }
+  function tally(kind: string, nodes: RawNode[]): PickItem[] {
+    const n = new Map<string, number>();
+    for (const x of nodes) for (const t of new Set(x.tags)) if (kindOf(t) === kind) n.set(t, (n.get(t) ?? 0) + 1);
+    return [...n].map(([name, count]) => ({ name, count }));
+  }
+  /** what is showing apart from this category's own filter: choosing another
+      artist replaces the artist, and keeps everything else that narrows */
+  const besides = (kind: string) => {
+    const tags = filterTags.filter((t) => kindOf(t) !== kind);
+    return { tags, narrowed: tags.length > 0 || !!effectiveQ || !!promptIds, nodes: setFor(tags, promptIds, effectiveQ) };
+  };
+  const narrowedNow = filterTags.length > 0 || !!promptIds || !!effectiveQ;
+  const selectedArtist = selected === null ? null
+    : raw.nodes.find((n) => n.id === selected)?.tags.find((t) => kindOf(t) === "artist") ?? null;
+
+  /** the category that divides a set best: most images covered by terms that
+      hold some of them but not all */
+  function splitter(nodes: RawNode[], not: string[]): string | null {
+    let best: string | null = null, top = 0;
+    for (const kind of ["work", "period", "artist", "subject", "mood", "color", "style"]) {
+      if (not.includes(kind)) continue;
+      const parts = tally(kind, nodes).filter((x) => x.count > 1 && x.count < nodes.length);
+      if (parts.length < 2) continue;
+      const covered = nodes.filter((n) => parts.some((p) => n.tags.includes(p.name))).length;
+      if (covered > top) { top = covered; best = kind; }
+    }
+    return best;
+  }
+  const kindWord = (kind: string) => (KIND_LABEL[kind] ?? kind).toLowerCase().replace("color", "colour").replace("manual", "tag").replace("work", "kind of work");
+
+  /** the next moves for a set that has just formed: read from the set, not
+      from a fixed list, and never one that would lead nowhere */
+  function nextFor(nodes: RawNode[], o: { term?: string; tags: string[]; extra?: CtaOpt[] }) {
+    const n = nodes.length, kind = o.term ? kindOf(o.term) : null;
+    const out: CtaOpt[] = [...(o.extra ?? [])];
+    if (kind) out.push({ key: "pick:" + kind + ":library", label: "Another " + kindWord(kind) });
+    const by = n > 8 ? splitter(nodes, o.tags.map(kindOf)) : null;
+    if (by) out.push({ key: "pick:" + by + ":field", label: "Narrow by " + kindWord(by) });
+    if (n > 3) out.push({ key: "sort", label: "Sort these" });
+    if (n > 0 && n <= 12) out.push({ key: "like:set", label: n === 1 ? "Find more like it" : "Find more like these" });
+    if (kind === "artist" && historianEnabled() && (connected ?? []).length > 0) out.push({ key: "outside:" + o.term, label: "Look in the museums" });
+    if (n > 0) out.push({ key: "save-new", label: n === 1 ? "File it in a folder" : "File these in a folder" });
+    out.push(CTA_META["post-release"]);
+    pushCtas(out);
+  }
+  /** a set, said: how many, whose, and what kinds of work they are */
+  function describeSet(nodes: RawNode[], term: string, others: string[]): string {
+    const n = nodes.length, im = n + " image" + (n === 1 ? "" : "s");
+    const kindsOfWork = n > 3 ? tally("work", nodes).sort((a, b) => b.count - a.count).slice(0, 3) : [];
+    return (kindOf(term) === "artist" ? im + " by " + term : im + " under “" + term + "”")
+      + (others.length ? ", within " + others.map((x) => "“" + x + "”").join(" and ") : "") + "."
+      + (kindsOfWork.length > 1 && kindOf(term) !== "work" ? " " + kindsOfWork.map((x) => x.name + " " + x.count).join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "");
+  }
+  const pushWorks = (content: string, nodes: RawNode[]) =>
+    setThread((t) => [...t, { type: "msg", role: "assistant", content, works: nodes.map((n) => n.id) }]);
+
+  /* the quick asks follow what is in hand: the open image first, then a way
+     back out when something narrows the field */
+  const offers = useMemo(() => {
+    const out: CtaOpt[] = [];
+    if (selected !== null) {
+      out.push({ key: "like:" + selected, label: "More like this image" });
+      const who = raw.nodes.find((n) => n.id === selected)?.tags.find((t) => keyterms.some((k) => k.kind === "artist" && k.name === t));
+      if (who) out.push({ key: "only:" + who, label: "More by " + who });
+    }
+    if (filterTags.length || promptIds) out.push(CTA_META["post-release"]);
+    return [...out, ...(readOnly ? READ_ONLY_CTAS : HOME_CTAS)];
+  }, [selected, raw.nodes, keyterms, filterTags, promptIds, readOnly]);
+  const pickAt = thread.findLastIndex((x) => x.type === "pick" && !x.picked);
+  const pickKind = pickAt < 0 ? null : (thread[pickAt] as Extract<ThreadItem, { type: "pick" }>).kind;
+  const pickLists = useMemo(() => {
+    if (!pickKind) return null;
+    const rest = besides(pickKind);
+    return { library: tally(pickKind, raw.nodes), field: rest.narrowed ? tally(pickKind, rest.nodes) : null, size: rest.nodes.length };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickKind, raw.nodes, keyterms, filterTags, promptIds, effectiveQ]);
+
+  function openInPanel(id: number) {
+    setTrail((t) => (selected !== null && selected !== id ? [...t, selected] : t));
+    setSelected(id);
+  }
 
   function onCta(index: number, key: string, label: string) {
     setThread((it) => it.map((x, i) => (i === index && x.type === "ctas" ? { ...x, picked: key } : x)));
@@ -2383,7 +2523,12 @@ export default function GraphView({
     if (!atlasEnabled()) { pushAtlas("Atlas is switched off. Turn it on under Agents in the sidebar and I can act again."); return; }
 
     if (key === "find") {
-      pushAtlas("Describe it: a mood, a subject, a line of text, an artist. I search with the library's own tools and re-form the field around what holds. You can also hand me an image with +.");
+      /* the ways in, with what is behind each; or say it below */
+      pushAtlas("What are you after? Describe it below, or start from a list.");
+      pushCtas(["artist", "work", "subject", "period", "mood", "color"]
+        .map((k) => ({ k, n: tally(k, raw.nodes).length }))
+        .filter((x) => x.n > 0)
+        .map(({ k, n }) => ({ key: "pick:" + k + ":library", label: "By " + kindWord(k), sub: n + " to choose from" })));
       composerRef.current?.focus();
       return;
     }
@@ -2418,15 +2563,15 @@ export default function GraphView({
     }
 
     if (key === "sort") {
-      const scope = poolSize === raw.nodes.length ? "all " + poolSize + " cards" : "just the " + poolSize + " cards showing now";
-      pushAtlas("I sort whatever the field is showing: right now that is " + scope + ", laid out as a grid you read top to bottom.");
+      if (poolSize < 2) { pushAtlas(poolSize ? "Only one image is showing, so there is nothing to sort." : "Nothing is showing, so there is nothing to sort."); pushCtas([CTA_META["post-release"], CTA_META.find]); return; }
+      pushAtlas("Sort " + (poolSize === raw.nodes.length ? "all " : "the ") + poolSize + " images showing" + (fieldSort ? " (now by " + fieldSort + ")" : "") + " into a grid, top to bottom.");
       pushCtas([
         { key: "sort-colour", label: "By colour", sub: "greys, then the wheel" },
         { key: "sort-light", label: "By light", sub: "dark → bright" },
         { key: "sort-period", label: "By period", sub: "decade bands" },
         { key: "sort-kind", label: "By kind", sub: "work-type lanes" },
-        { key: "sort-off", label: "Release", sub: "original order" },
-      ]);
+        ...(fieldSort ? [{ key: "sort-off", label: "Undo the sort", sub: "original order" }] : []),
+      ].filter((o) => o.key !== "sort-" + fieldSort));
       return;
     }
     if (key === "sort-colour" || key === "sort-light" || key === "sort-period" || key === "sort-kind") {
@@ -2453,7 +2598,7 @@ export default function GraphView({
     }
 
     if (key === "save") {
-      const n = promptIds?.length ?? poolSize;
+      const n = poolSize;
       pushAtlas("There are " + n + " images on the field. I can file them somewhere new, add them to a folder you already have, or mirror a folder to real files on your disk.");
       pushCtas([CTA_META["save-new"], CTA_META["save-existing"], CTA_META["save-local"], CTA_META.skills]);
       return;
@@ -2622,34 +2767,87 @@ export default function GraphView({
          the ask reads like the menu: pick a category, then a keyterm in it.
          A flat top-six across every kind put "poster" beside "melancholy"
          beside "1960s" with nothing saying which was which. */
-      const cats = kinds.filter((g) => g.items.length > 0);
-      if (!cats.length) { pushAtlas("No keyterms yet."); return; }
-      pushAtlas("Which category should narrow the field? Pick one, then a keyterm in it; I can stack more than one.");
-      pushCtas([
-        ...cats.map((g) => ({ key: "filter-kind:" + g.kind, label: KIND_LABEL[g.kind] ?? g.kind, sub: g.items.length + " keyterm" + (g.items.length === 1 ? "" : "s") })),
-        CTA_META.skills,
-      ]);
+      /* only categories that hold something in what is showing */
+      const cats = kinds.map((g) => ({ kind: g.kind, n: tally(g.kind, besides(g.kind).nodes).length })).filter((g) => g.n > 0);
+      if (!cats.length) { pushAtlas("Nothing showing carries keyterms."); pushCtas([CTA_META["post-release"], CTA_META.find]); return; }
+      pushAtlas(narrowedNow ? "Narrow the " + poolSize + " showing by which category?" : "Filter by which category?");
+      pushCtas(cats.map((g) => ({ key: "pick:" + g.kind + ":auto", label: KIND_LABEL[g.kind] ?? g.kind, sub: g.n + " keyterm" + (g.n === 1 ? "" : "s") })));
       return;
     }
-    if (key.startsWith("filter-kind:")) {
-      const kind = key.slice(12);
-      const g = kinds.find((x) => x.kind === kind);
-      const top = (g?.items ?? []).slice().sort((a, b) => b.count - a.count).slice(0, 8);
-      if (!top.length) { pushAtlas("Nothing under " + (KIND_LABEL[kind] ?? kind) + " yet."); return; }
-      pushAtlas((KIND_LABEL[kind] ?? kind) + ": the keyterms carrying the most images. Pick one to narrow the field.");
-      pushCtas([
-        ...top.map((x) => ({ key: "term:" + x.name, label: x.name, sub: x.count + " image" + (x.count === 1 ? "" : "s") })),
-        { key: "filter", label: "Other categories" },
-      ]);
+    /* one category: its picker. auto opens on what is showing when
+       something narrows it. (filter-kind: is the key old threads kept.) */
+    if (key.startsWith("pick:") || key.startsWith("filter-kind:")) {
+      const [, kind, scope = "auto", ...q] = key.split(":");
+      const rest = besides(kind);
+      const inField = scope !== "library" && rest.narrowed && tally(kind, rest.nodes).length > 0;
+      if (!tally(kind, raw.nodes).length) { pushAtlas("Nothing is filed under " + kindWord(kind) + " yet."); pushNext(["find", "filter"]); return; }
+      const query = q.join(":");
+      pushAtlas(query ? "More than one match. Which one?" : "Choose " + (/^[aeiou]/.test(kindWord(kind)) ? "an " : "a ") + kindWord(kind) + ".");
+      setThread((t) => [...t, { type: "pick", kind, scope: inField ? "field" : "library", ...(query ? { query } : {}), picked: null }]);
       return;
     }
-    if (key.startsWith("term:")) {
-      const term = key.slice(5);
-      setFilterTags((f) => (f.includes(term) ? f : [...f, term]));
-      setPromptIds(null);
-      logLedger("curator", "filtered by “" + term + "”");
-      pushAtlas("Field narrowed to “" + term + "”. Stack another, or do something with these.");
-      pushNext(["filter", "sort", "save"]);
+    /* only: the whole library, narrowed to this. within: what is showing,
+       narrowed further; the term takes the place of its own category's. */
+    if (/^(?:only|within|term):/.test(key)) {
+      const term = key.slice(key.indexOf(":") + 1);
+      const within = !key.startsWith("only:");
+      const others = within ? filterTags.filter((t) => kindOf(t) !== kindOf(term)) : [];
+      const ids = within ? promptIds : null;
+      const q = within ? effectiveQ : "";
+      const nodes = setFor([...others, term], ids, q);
+      setFilterTags([...others, term]);
+      if (!within) { setPromptIds(null); setSearchQ(""); setAppliedQ(""); }
+      lastQueryRef.current = term;
+      logLedger("curator", "showed “" + term + "” · " + nodes.length + " images");
+      pushWorks(describeSet(nodes, term, others), nodes);
+      nextFor(nodes, { term, tags: [...others, term] });
+      return;
+    }
+    /* what looks like the image in hand, or like the few that are showing */
+    if (key.startsWith("like:")) {
+      const from = key === "like:set" ? setFor(filterTags, promptIds, effectiveQ).map((n) => n.id) : [Number(key.slice(5))];
+      const have = new Set(from);
+      const near: number[] = [];
+      for (const e of raw.edges.filter((x) => x.kind === "similarity" && have.has(x.source) !== have.has(x.target)).sort((a, b) => b.score - a.score)) {
+        const id = have.has(e.source) ? e.target : e.source;
+        if (!near.includes(id)) near.push(id);
+        if (near.length >= 24) break;
+      }
+      const one = from.length === 1 ? raw.nodes.find((n) => n.id === from[0]) : null;
+      const what = one ? "“" + one.label + "”" : "these " + from.length;
+      /* few pictures are close by eye alone; the rest of the answer is what
+         shares their keyterms, a rare one counting for more than a common one */
+      const looks = near.length;
+      if (near.length < 8) {
+        const uses = new Map<string, number>();
+        for (const n of raw.nodes) for (const t of n.tags) uses.set(t, (uses.get(t) ?? 0) + 1);
+        const mine = new Set(raw.nodes.filter((n) => have.has(n.id)).flatMap((n) => n.tags));
+        const kin = raw.nodes.filter((n) => !have.has(n.id) && !near.includes(n.id))
+          .map((n) => ({ id: n.id, shared: n.tags.filter((t) => mine.has(t)) }))
+          .filter((x) => x.shared.length > 1)
+          .map((x) => ({ id: x.id, s: x.shared.reduce((a, t) => a + Math.log(raw.nodes.length / (uses.get(t) ?? 1)), 0) }))
+          .sort((a, b) => b.s - a.s);
+        near.push(...kin.slice(0, 12 - near.length).map((x) => x.id));
+      }
+      if (!near.length) { pushAtlas("Nothing else here looks close enough to " + what + "."); pushNext(["find", "filter"]); return; }
+      const byId = new Map(raw.nodes.map((n) => [n.id, n]));
+      const nodes = near.map((id) => byId.get(id)).filter((n): n is RawNode => !!n);
+      setFilterTags([]); setSearchQ(""); setAppliedQ("");
+      setPromptIds([...from, ...near]);
+      logLedger("curator", "found " + nodes.length + " like " + what);
+      pushWorks(looks === nodes.length
+        ? nodes.length + " that look" + (nodes.length === 1 ? "s" : "") + " like " + what + ", closest first."
+        : looks ? nodes.length + " like " + what + ": " + looks + " by eye, the rest by the keyterms they share."
+        : nodes.length + " like " + what + ", by the keyterms they share.", nodes);
+      nextFor(nodes, { tags: [] });
+      return;
+    }
+    /* the standing filters lifted, so an answer they were hiding shows whole */
+    if (key === "lift") {
+      const nodes = setFor([], promptIds, "");
+      setFilterTags([]); setSearchQ(""); setAppliedQ("");
+      pushWorks("Filters off. " + nodes.length + " images.", nodes);
+      nextFor(nodes, { tags: [] });
       return;
     }
 
@@ -2731,9 +2929,10 @@ export default function GraphView({
       return;
     }
     if (key === "post-release") {
-      setPromptIds(null);
+      setPromptIds(null); setFieldSort(null); setFilterTags([]); setSearchQ(""); setAppliedQ("");
       logLedger("curator", "released the field");
-      pushAtlas("Released. The whole library is back on the field.");
+      pushAtlas("All " + raw.nodes.length + " images are back on the canvas.");
+      pushCtas([CTA_META.find, CTA_META.artists, CTA_META.filter, CTA_META.sort]);
       return;
     }
 
@@ -2765,6 +2964,13 @@ export default function GraphView({
       else pushAtlas("No such command. Try " + COMMANDS.map((c) => c.cmd).join(", ") + ".");
       return;
     }
+    /* a task the map recognises whole goes straight to its component; the
+       agent gets everything it does not */
+    const task = resolveTask(text, {
+      terms: keyterms, narrowed: narrowedNow,
+      selected: selected === null ? null : { id: selected, artist: selectedArtist },
+    });
+    if (task) { setDraft(""); void dispatchCta(task, text); return; }
     lastQueryRef.current = text;
     pushStep({ kind: "prompt", text });
     retireCtas();
@@ -2787,6 +2993,8 @@ export default function GraphView({
              narrowed by them, so without this the agent answers from inside
              a box it cannot see the walls of. */
           filters: filterTags,
+          /* the image open in the image panel: what "this one" means */
+          selected,
           continuation: continuationRef.current,
           /* what the table already shows — the identities, not just the
              count, so a pull dedupes against the real table and the number
@@ -2819,7 +3027,7 @@ export default function GraphView({
          means "found nothing" everywhere else. The sort goes with it, since
          "show everything again" means the library as it was, not the library
          re-formed into somebody's grid. */
-      if (d.release) { setPromptIds(null); setFieldSort(null); }
+      if (d.release) { setPromptIds(null); setFieldSort(null); setFilterTags([]); setSearchQ(""); setAppliedQ(""); }
       /* [] means the agent narrowed to nothing, not "show nothing": the
          field it found nothing in is the field worth keeping on screen */
       else if (Array.isArray(d.ids) && d.ids.length) setPromptIds(d.ids);
@@ -2845,7 +3053,11 @@ export default function GraphView({
       closeHead("replied");
       /* list_tags: the list rides on the reply, under its one sentence */
       const tags = d.tagList ? { ids: Array.isArray(d.tagList.ids) ? (d.tagList.ids as number[]) : null } : null;
-      setThread((it) => [...it, { type: "msg", role: "assistant", content: d.reply, ...(tags ? { tags } : {}) }]);
+      /* what it found, as the canvas will show it: standing filters still cut */
+      const found = Array.isArray(d.ids) && d.ids.length && !d.release ? (d.ids as number[]) : null;
+      const inView = found ? new Set(setFor(filterTags, found, effectiveQ).map((n) => n.id)) : null;
+      const works = found ? found.filter((id) => inView!.has(id)) : [];
+      setThread((it) => [...it, { type: "msg", role: "assistant", content: d.reply, ...(tags ? { tags } : works.length ? { works } : {}) }]);
       if (tags) logLedger("curator", "opened the tag list");
       if (d.candidates && Array.isArray(d.candidates.items) && d.candidates.items.length) {
         /* an outside search's follow-up is a REFINE surface, not generic
@@ -2881,14 +3093,19 @@ export default function GraphView({
           remaining: pop ? Math.max(0, pop - taken) : null,
           prev: prevWords && prevWords !== query ? prevWords : null,
         }]);
-      } else if (Array.isArray(d.ids) && d.ids.length) {
-        pushCtas([
-          { key: "sort", label: "Sort these", sub: "curator" },
-          { key: "post-save", label: "File these as a folder", sub: "media manager" },
-          { key: "post-release", label: "Show everything again", sub: "curator" },
-        ]);
+      } else if (d.picker && typeof d.picker.kind === "string") {
+        const { kind, query } = d.picker as { kind: string; query?: string };
+        setThread((it) => [...it, { type: "pick", kind, scope: "library", ...(query ? { query } : {}), picked: null }]);
+      } else if (found && !d.proposal) {
+        const hidden = found.length - works.length;
+        nextFor(raw.nodes.filter((n) => inView!.has(n.id)), {
+          tags: filterTags,
+          extra: hidden > 0 ? [{ key: "lift", label: "Show all " + found.length + ", without the filters" }] : [],
+        });
       } else if (!d.proposal) {
-        pushNext(["find", "sort", "save"]);
+        pushCtas(narrowedNow && !d.release
+          ? [CTA_META.filter, CTA_META.sort, CTA_META["post-release"]]
+          : [CTA_META.find, CTA_META.artists, CTA_META.filter]);
       }
     } catch (e) {
       closeHead("stalled");
@@ -4202,13 +4419,12 @@ export default function GraphView({
                                 picked={filterTags}
                                 onPick={(name) => setFilterTags((f) => (f.includes(name) ? f.filter((x) => x !== name) : [...f, name]))}
                                 onClear={() => setFilterTags([])}
-                                onOpen={(id) => {
-                                  setTrail((t) => (selected !== null && selected !== id ? [...t, selected] : t));
-                                  setSelected(id);
-                                }}
+                                onOpen={openInPanel}
                               />
                             )}
-                            {m.role === "assistant" && (
+                            {m.works && <WorksStrip ids={m.works} nodes={raw.nodes} selected={selected} onOpen={openInPanel} />}
+                            {/* a question whose answer is the list below has nothing to copy */}
+                            {m.role === "assistant" && thread[i + 1]?.type !== "pick" && (
                               <div className="msg-acts">
                                 {i === lastAi && steps > 0 && (
                                   <button
@@ -4230,6 +4446,28 @@ export default function GraphView({
                               </div>
                             )}
                           </div>
+                        );
+                      }
+                      if (m.type === "pick") {
+                        if (m.picked || !pickLists || i !== pickAt) return null;
+                        const word = kindWord(m.kind);
+                        const choose = (key: string, label: string) => {
+                          setThread((it) => it.map((x, j) => (j === i && x.type === "pick" ? { ...x, picked: key } : x)));
+                          void dispatchCta(key, label);
+                        };
+                        return (
+                          <KeytermPicker
+                            key={i}
+                            noun={word}
+                            plural={word === "kind of work" ? "kinds of work" : word === "process" ? "processes" : word + "s"}
+                            library={pickLists.library}
+                            field={pickLists.field}
+                            fieldSize={pickLists.size}
+                            startScope={m.scope}
+                            startQuery={m.query}
+                            onPick={(name, scope) => choose((scope === "field" ? "within:" : "only:") + name, name)}
+                            onSearch={(q) => void sendPrompt("Search for “" + q + "”")}
+                          />
                         );
                       }
                       if (m.type === "ctas") {
@@ -4417,7 +4655,7 @@ export default function GraphView({
                       <div className={"agent-offers-slot" + (suggesting ? " is-away" : "")} inert={suggesting}>
                         <div className="agent-offers-slot__in">
                           <OfferStrip
-                            opts={readOnly ? READ_ONLY_CTAS : HOME_CTAS}
+                            opts={offers}
                             reveal={thread.length === 0}
                             busy={promptBusy}
                             onPick={(o) => void dispatchCta(o.key, o.label)}

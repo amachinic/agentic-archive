@@ -275,7 +275,7 @@ export default function Sidebar({
             <TreeItem key={node.id} node={node} depth={0} activeId={activeCollection} arrival={arrival} onNewChild={newCollection} onDelete={deleteCollection} />
           ))}
           {shownTree.length === 0 && (
-            <div style={{ padding: "4px 8px", fontSize: "var(--font-body-xs)", color: "var(--text-muted)" }}>
+            <div className="nav-empty" style={{ padding: "4px 8px", fontSize: "var(--font-body-xs)", color: "var(--text-muted)" }}>
               No folders yet
             </div>
           )}
@@ -368,7 +368,7 @@ function DedupeButton() {
   }
 
   return (
-    <button className="btn is-outline" style={{ width: "100%" }} onClick={run} disabled={busy}>
+    <button className="btn is-outline sidebar__dedupe" style={{ width: "100%" }} onClick={run} disabled={busy} title="Remove duplicates" aria-label="Remove duplicates">
       {busy ? <span className="spin" /> : <IconTrash width={14} height={14} />}
       {busy ? "Scanning" : "Remove duplicates"}
     </button>
@@ -399,13 +399,16 @@ function TreeItem({
   return (
     <>
       <div
+        data-depth={depth}
         className={"tree-row" + (arrival.ids.has(node.id) ? " is-arriving" : "")}
         style={{
           ["--depth" as string]: depth,
           ...(arrival.ids.has(node.id) ? { ["--arrive-h" as string]: arrival.h + "px" } : {}),
         }}
       >
-        <Link href={"/library?c=" + node.id} className={"nav-item" + (activeId === node.id ? " is-active" : "")}>
+        <Link href={"/library?c=" + node.id} className={"nav-item" + (activeId === node.id ? " is-active" : "")} title={node.name} aria-label={node.name + ", " + node.count + " image" + (node.count === 1 ? "" : "s")} aria-current={activeId === node.id ? "page" : undefined}>
+          {/* a parent wears a caret; collapsed to the icon rail it needs its folder back */}
+          {hasKids && <IconFolder className="nav-item__icon nav-item__icon--rail" />}
           {hasKids ? (
             <button
               className={"tree-caret" + (open ? " is-open" : "")}
