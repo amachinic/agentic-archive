@@ -413,7 +413,7 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   cursor: pointer;
   transition: background-color var(--motion-duration) var(--motion-ease), color var(--motion-duration) var(--motion-ease);
 }
-.nav-item:hover { background: var(--surface-raised); color: var(--text-primary); }
+.nav-item:hover { background: var(--surface-hover); color: var(--text-primary); }
 [data-theme="dark"] .nav-item:hover { background: rgba(255,255,255,0.05); }
 .nav-item.is-active,
 .nav-item.is-active:hover,
@@ -551,7 +551,7 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   color: inherit;
   transition: background-color var(--motion-duration) var(--motion-ease);
 }
-.term-group__head:hover { background: var(--surface-raised); }
+.term-group__head:hover { background: var(--surface-hover); }
 [data-theme="dark"] .term-group__head:hover { background: rgba(255, 255, 255, 0.05); }
 .term-group__head:hover .term-group__kind { color: var(--text-primary); }
 .term-group__caret {
@@ -742,6 +742,9 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   white-space: nowrap;
 }
 .topbar__spacer { flex: 1; }
+/* every button in the bar is one kind: Back reads as Swap and Compare do */
+.topbar .btn { height: var(--bar-control); padding-inline: 12px; }
+.topbar .btn + .btn { margin-left: calc(var(--bar-gap) - var(--space-2)); }
 .gh-link {
   display: inline-grid; place-items: center; width: var(--bar-control); height: var(--bar-control);
   margin-right: calc(var(--bar-gap) - var(--space-2) + 2px);
@@ -764,7 +767,7 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   line-height: var(--label-line);
   border-radius: var(--radius-md);
   font-family: var(--font-mono);
-  font-size: var(--font-input-label); /* the size .graph-rail__cat reads at, beside it */
+  font-size: var(--label-size);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--text-muted);
@@ -829,11 +832,11 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   color: var(--on-accent);
 }
 .btn.is-ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
-.btn.is-ghost:hover:not(:disabled) { background: var(--surface-raised); color: var(--text-primary); }
+.btn.is-ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
 .btn--icon { width: var(--control-h); padding: 1px 0 0; justify-content: center; }
 
 /* ---- Pill — Luvsich 2.0 spec (design-system/components/pill.css) ----
-   Compact chip: Input Mono 11px uppercase, surface ground, system radius.
+   Compact chip: Input Mono at --label-size, uppercase, surface ground, system radius.
      rest   -> --surface · 1px --border · text-secondary
      hover  -> border-strong · text-primary
      active -> inverted accent surface */
@@ -844,7 +847,7 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   height: var(--bar-control-sm);
   padding: var(--label-drop) 12px 0;
   font-family: var(--font-mono);
-  font-size: var(--font-input-label);
+  font-size: var(--label-size);
   text-transform: uppercase;
   letter-spacing: var(--tracking-label);
   line-height: var(--label-line);

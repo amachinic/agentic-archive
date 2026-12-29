@@ -80,18 +80,23 @@
   --accent-soft:     var(--neutral-600);
   --on-accent:       var(--white);
   --accent-wash:     color-mix(in srgb, var(--accent) 8%, transparent);
-  --text-primary:   var(--neutral-800);  /* #1a1a1a */
-  --text-secondary: var(--neutral-600);  /* #555    */
-  --text-muted:     var(--neutral-500);  /* #7b7b7b  lighter — case-study body */
-  --bg:             var(--neutral-50);   /* #f8f8f8  page */
-  --surface:        var(--white);        /* #ffffff  cards */
-  --surface-raised: var(--white);        /* #ffffff  controls (elevation via border) */
+  /* Off-white paper, never pure white: a full screen of #fff glares and thin
+     type washes out on it. Three close steps, page < card < control. Every
+     text colour passes WCAG AA (4.5:1) on all three; primary and secondary
+     pass AAA (7:1). scripts/light-contrast-test.mjs holds this. */
+  --text-primary:   #161616;
+  --text-secondary: #444444;
+  --text-muted:     #5c5c5a;
+  --bg:             #ececea;  /* page */
+  --surface:        #f6f6f4;  /* cards, bars, panels */
+  --surface-raised: #fcfcfb;  /* controls */
+  --surface-hover:  color-mix(in srgb, var(--text-primary) 6%, transparent); /* a row under the pointer */
   /* The ground inside a bordered data panel: friction-table rows, architecture chips. Level with
      the card in light; lifted off it in dark, where a panel on the same near-black as the card
      around it has nothing to separate the two. One token, so the two components cannot drift. */
   --surface-panel:  var(--surface);
-  --border:         var(--neutral-200);  /* #e8e8e8  subtle hairline */
-  --border-strong:  var(--neutral-300);  /* #c0c0c0  control outline */
+  --border:         #d9d9d6;  /* subtle hairline */
+  --border-strong:  #a6a6a2;  /* control outline */
   --network-line:   var(--neutral-600);  /* #555    node-network threads — darker so they read on the light page */
   --accent-wash-solid: color-mix(in srgb, var(--accent) 8%, var(--surface));
 
@@ -101,6 +106,7 @@
      Each ships a hue (for outlines and washes, mixed at low alpha) and a
      foreground tuned for text on that wash. Consumers should reach for
      color-mix on --ok / --bad rather than hard-coding a second tint. */
+  --warn-fg: #8a4700;
   --ok:      #2f8a48;
   --ok-fg:   #1f6135;
   --bad:     #c5322c;
@@ -122,6 +128,7 @@
   --bg:             var(--neutral-950);  /* #020202  page (true black) */
   --surface:        var(--neutral-900);  /* #0d0d0d  cards */
   --surface-raised: var(--neutral-800);  /* #1a1a1a  controls (elevated) */
+  --surface-hover:  var(--surface-raised);
   --surface-panel:  color-mix(in oklab, var(--text-primary) 6%, var(--surface));
   --border:         rgba(255, 255, 255, 0.10);
   --border-strong:  var(--neutral-600);  /* #555    */
@@ -131,6 +138,7 @@
   /* Status, lifted for the near-black page: the light-theme greens and reds
      go muddy against #020202, so both hue and foreground brighten rather than
      the wash being asked to carry more alpha. */
+  --warn-fg: #d97706;
   --ok:      #4cc26a;
   --ok-fg:   #7ee08f;
   --bad:     #f0524d;

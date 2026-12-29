@@ -75,7 +75,7 @@ export default function AgentDocsPage() {
     <>
       <header className="topbar">
         <div className="topbar__lede">
-          <Link href="/agents" className="btn is-ghost docs__back" aria-label="Back to Agents"><IconArrowLeft width={14} height={14} /></Link>
+          <Link href="/agents" className="btn docs__back" aria-label="Back to Agents"><IconArrowLeft width={14} height={14} /></Link>
           <h1 className="topbar__title">Documentation</h1>
         </div>
         <div className="topbar__spacer" />

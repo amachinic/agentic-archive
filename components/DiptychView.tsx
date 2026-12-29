@@ -70,7 +70,7 @@ export default function DiptychView({
   return (
     <>
       <header className="topbar">
-        <button className="btn is-ghost" onClick={() => router.back()} aria-label="Go back" style={{ paddingLeft: 10, paddingRight: 10 }}>
+        <button className="btn" onClick={() => router.back()} aria-label="Go back">
           <IconArrowLeft width={14} height={14} />
           Back
         </button>

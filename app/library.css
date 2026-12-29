@@ -184,7 +184,7 @@
 }
 .analysis-wait p { margin: 0 0 3px; font-size: var(--font-body-sm); color: var(--text-primary); }
 .analysis-wait.is-error { border-color: #dc2626; border-style: solid; }
-.analysis-wait.is-error p { color: #dc2626; }
+.analysis-wait.is-error p { color: var(--bad); }
 .analysis-wait .btn { margin-left: auto; flex: none; }
 
 .sim-strip { animation: content-in 220ms var(--motion-ease) both; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
@@ -354,7 +354,7 @@
   transition: background-color var(--motion-duration) var(--motion-ease), color var(--motion-duration) var(--motion-ease);
 }
 .frow:last-child { border-bottom: 0; }
-.frow:hover { background: var(--surface-raised); }
+.frow:hover { background: var(--surface-hover); }
 .frow:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: -3px; }
 .frow.is-on,
 .frow.is-on:hover {
@@ -448,7 +448,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   transition: background-color var(--motion-duration) var(--motion-ease);
 }
 .drill__cat:last-child { border-bottom: 0; }
-.drill__cat:hover { background: var(--surface-raised); }
+.drill__cat:hover { background: var(--surface-hover); }
 .drill__cat:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: -3px; }
 .drill__kind {
   flex: 1; min-width: 0;
@@ -645,7 +645,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 .graph-rail__topiclabel { color: var(--accent); flex: none; text-transform: uppercase; letter-spacing: 0.06em; }
 
 .graph-rail__cat {
-  font-family: var(--font-mono); font-size: var(--font-input-label);
+  font-family: var(--font-mono); font-size: var(--label-size);
   text-transform: uppercase; letter-spacing: var(--tracking-label);
   background: transparent; color: var(--text-secondary);
   border: 1px solid transparent; border-radius: var(--radius-lg);
@@ -669,9 +669,9 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 
 /* remove all selected keyterms: a plain red CTA carrying the count */
 .graph-rail__clear {
-  font-family: var(--font-mono); font-size: 11px;
+  font-family: var(--font-mono); font-size: var(--label-size);
   text-transform: uppercase; letter-spacing: 0.06em;
-  background: transparent; color: #dc2626;
+  background: transparent; color: var(--bad);
   border: 1px solid #dc2626; border-radius: var(--radius-lg);
   display: inline-flex; align-items: center; height: var(--bar-control); line-height: var(--label-line);
   padding: var(--label-drop) var(--bar-pad) 0; cursor: pointer; flex: none;
@@ -1350,7 +1350,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   padding: 4px 8px 3px; border-radius: var(--radius-sm);
 }
 .agentcard__auto.is-acts { background: var(--accent-wash); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
-.agentcard__auto.is-proposes { background: rgba(217, 119, 6, 0.1); color: #d97706; border: 1px solid rgba(217, 119, 6, 0.4); }
+.agentcard__auto.is-proposes { background: rgba(217, 119, 6, 0.1); color: var(--warn-fg); border: 1px solid rgba(217, 119, 6, 0.4); }
 .agentcard__auto.is-read { background: color-mix(in srgb, var(--text-primary) 6%, transparent); color: var(--text-secondary); border: 1px solid var(--border); }
 .agentcard__desc { margin: 0; font-size: var(--font-body-xs); color: var(--text-secondary); line-height: 1.55; }
 .agentcard__tools { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -2191,7 +2191,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 
 /* "Close" and "clear": text in the same grey rounded ground as the X was */
 .closebtn {
-  font-family: var(--font-mono); font-size: var(--font-input-label);
+  font-family: var(--font-mono); font-size: var(--label-size);
   text-transform: uppercase; letter-spacing: var(--tracking-label);
   background: color-mix(in srgb, var(--text-primary) 7%, var(--surface));
   color: var(--text-secondary);
@@ -3020,7 +3020,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 .agents__docs p { margin: 0; font-size: var(--font-body-sm); color: var(--text-secondary); }
 .agents__docs .btn { border-radius: 99px; text-decoration: none; }
 .agents__docs .btn svg { transform: rotate(180deg); }
-.docs__back { padding: 0 10px; margin-left: -10px; }
+.topbar .docs__back { width: var(--bar-control); padding: 0; }
 .docs {
   max-width: 1080px; margin: 0 auto; padding: var(--space-5) var(--space-3) 96px;
   display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 0 var(--space-6, 64px); align-items: start;

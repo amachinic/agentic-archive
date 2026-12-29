@@ -20,11 +20,12 @@
                             bar, the rail and the chat's head share it, so
                             their right ends line up.
 
-   LABELS. Uppercase mono, --font-input-label on an 11px line, with
-   --label-drop as padding-top. The browser sets text on whole pixels, so
-   in a 26 or 30px control a label can sit exactly on the middle at 1x and
-   at best half a pixel off at 2x. Of eight settings measured at 1x, 1.33x,
-   2x and 4x this pair is the closest at every one. Change them here only.
+   LABELS. Uppercase mono at --label-size, the size a button's label has,
+   on an 11px line, with --label-drop as padding-top. The size matters: a
+   bar's inside is an odd number of pixels (51, 47) and so is the height of
+   a 12px capital, so it can sit exactly on the middle. An 11px capital is
+   an even number and always lands half a pixel high or low, which showed as
+   a pill riding above the title beside it. Change them here only.
 
    SHAPE. What you read is a full round (.pill). What you press is
    --radius-lg.
@@ -45,6 +46,7 @@
   --bar-gap: 6px;
   --bar-pad: 10px;
   --bar-gutter: 16px;
+  --label-size: var(--font-input-sm);
   --label-line: 11px;
   --label-drop: 1px;
 }
