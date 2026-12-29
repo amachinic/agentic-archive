@@ -112,6 +112,23 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
   ok("kept in History, image and all", await p.locator(".ct-turn").count() === n && await p.locator(".ct-you .ct-chip img").count() === 1, await p.locator(".ct-turn").count());
   await p.locator('.ct-you [aria-label="Revert to this message"]').nth(1).click({ force: true }); await p.waitForTimeout(400);
   ok("and going back still works there", await p.locator(".ct-turn").count() === 1 && /^3 /.test(await media()), await media());
+
+  /* Atlas is always there: New, and going back past the first request, both
+     leave its introduction whole, time after time, under a head that says
+     Agent again */
+  const intro = () => p.evaluate(() => { const h = document.querySelector(".agent-home"), s = document.querySelector(".chatscroll"); const r = h?.getBoundingClientRect(); return !!h && r.height > 50 && getComputedStyle(h).opacity === "1" && /^Hi, I.m Atlas/.test(h.querySelector(".agent-home__say")?.textContent ?? "") && (document.querySelector(".ct-turn") || r.top >= s.getBoundingClientRect().top) ? true : [r?.height, h?.style.cssText]; });
+  const head = () => p.locator(".graph-topic").innerText();
+  const fresh = async (how) => { ok(how + ": Atlas introduces itself", await intro() === true, await intro()); ok(how + ": nothing else is left, the head says Agent", await p.locator(".ct-turn").count() === 0 && /^agent$/i.test(await head()), await head()); };
+  for (const time of ["New", "New again"]) {
+    await p.locator(".chathead button", { hasText: /^new$/i }).click(); await p.waitForTimeout(1300);
+    await fresh(time);
+    await say("rilke"); await p.waitForTimeout(1300);
+    ok(time + ", then a request: the introduction stays above it", await intro() === true, await intro());
+    ok("no line starts in empty space: the first square is the introduction's", await p.evaluate(() => { const w = document.querySelector(".ct-who"), h = document.querySelector(".agent-home"); return h.contains(w) && parseFloat(getComputedStyle(h, "::before").top) >= w.offsetTop + w.offsetHeight / 2; }));
+  }
+  await shot("8-after-new");
+  await back.first().click(); await p.waitForTimeout(700);
+  await fresh("Back past the first request"); await shot("9-back-to-start");
   ok("no errors", !errs.length, errs);
   await ctx.close();
 }

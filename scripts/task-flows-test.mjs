@@ -38,7 +38,7 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
   ok("it lists every artist", rows > 200, rows);
   ok("no checkboxes", await p.locator(".kp [role=checkbox], .kp input[type=checkbox]").count() === 0);
   const az = await p.locator(".kp__az").boundingBox(), card = await p.locator(".kp").boundingBox();
-  ok("A to Z sits on the right edge", az && Math.abs(az.x + az.width - (card.x + card.width)) < 3);
+  ok("A to Z sits at the right edge, on a grey strip of its own", az && Math.abs(az.x + az.width + 7 - (card.x + card.width)) < 3 && await p.evaluate(() => { const c = (q) => getComputedStyle(document.querySelector(q)).backgroundColor; return c(".kp__az") !== c(".kp") && c(".kp__az") !== "rgba(0, 0, 0, 0)"; }), [az, card]);
   ok("the picker fits the panel", card.x >= 0 && card.x + card.width <= w, card);
   const idx = 17; /* R */
   await p.mouse.click(az.x + az.width / 2, az.y + 6 + ((az.height - 12) * (idx + 0.5)) / 27);

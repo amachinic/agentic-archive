@@ -2949,6 +2949,9 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   animation: content-fade var(--motion-panel, 420ms) var(--motion-ease) both;
 }
 .kp--long { height: 420px; }
+/* on a shorter window it gives up some height, so the introduction and the
+   first square of the line stay in view above it */
+@media (min-width: 721px) { .kp--long { height: clamp(300px, 100vh - 472px, 420px); } }
 .kp__find {
   flex: none; display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 8px 0 13px;
   border-bottom: 1px solid var(--kp-rule); color: var(--text-muted);
@@ -2986,15 +2989,17 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 .kp__row i { flex: none; font-style: normal; font-size: 12px; color: var(--kp-dim); font-variant-numeric: tabular-nums; }
 .kp__row.is-active { background-color: var(--cta-wash); }
 .kp__az {
-  flex: none; width: 26px; display: flex; flex-direction: column; padding: 6px 0;
+  /* its own grey strip, so it reads as a control beside the list */
+  flex: none; width: 24px; margin: 6px 6px 6px 2px; display: flex; flex-direction: column; padding: 5px 0;
+  background: color-mix(in srgb, var(--text-primary) 11%, var(--surface)); border-radius: var(--radius-md);
   cursor: pointer; user-select: none; touch-action: none;
 }
 .kp__az span {
   flex: 1; min-height: 0; display: grid; place-items: center;
   font-size: 10px; line-height: 1; color: var(--text-secondary);
 }
-.kp__az span.is-empty { color: color-mix(in srgb, var(--text-primary) 24%, transparent); }
-.kp__az span.is-here { color: var(--on-accent); background: var(--accent); border-radius: 99px; margin: 0 5px; }
+.kp__az span.is-empty { color: color-mix(in srgb, var(--text-primary) 32%, transparent); }
+.kp__az span.is-here { color: var(--on-accent); background: var(--accent); border-radius: 99px; margin: 0 4px; }
 .kp__az span:hover:not(.is-here) { color: var(--text-primary); }
 .kp__none { padding: 16px 8px; font-size: 13px; color: var(--text-secondary); }
 .kp__none p { margin: 0 0 10px; }

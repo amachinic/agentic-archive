@@ -1438,7 +1438,8 @@ export default function GraphView({
       const grew = !was || was.thread.length !== thread.length;
       const next: Convo<ThreadItem> = {
         id: currentId,
-        topic: was?.topic || topic || "",
+        /* gone back to before the first request, it is about nothing yet */
+        topic: (thread.length && was?.thread.length ? was.topic : "") || topic || "",
         createdAt: was?.createdAt ?? Date.now(),
         at: grew || !was ? Date.now() : was.at,
         thread, promptIds, fieldSort, filterTags, lightTable,
@@ -1452,7 +1453,7 @@ export default function GraphView({
     return () => clearTimeout(t);
   }, [convos]);
   const histRows = useMemo(() => convos.filter((c) => c.thread.length > 0).sort((a, b) => b.at - a.at), [convos]);
-  const headTopic = convos.find((c) => c.id === currentId)?.topic || topic;
+  const headTopic = thread.length ? convos.find((c) => c.id === currentId)?.topic || topic : null;
   /* the times in the list ("4 min") keep up while it is out */
   const [, histTick] = useState(0);
   useEffect(() => {
@@ -3422,7 +3423,10 @@ export default function GraphView({
        simply stops where home begins, and the swap changes no height at
        all. */
     if (homeHRef.current) scroll.style.minHeight = homeHRef.current + "px";
-    const items = Array.from(scroll.children) as HTMLElement[];
+    /* Atlas's introduction is not part of what goes. It is the same element
+       before and after, so collapsing it here left it at nothing for good:
+       no introduction, and a line running up to a square nobody could see. */
+    const items = (Array.from(scroll.children) as HTMLElement[]).filter((el) => !el.classList.contains("agent-home"));
     const heights = items.map((el) => el.offsetHeight);   // read before any write
 
     /* the same ease-out the stylesheet uses: --motion-ease */
@@ -3431,8 +3435,8 @@ export default function GraphView({
     /* the sweep climbs the thread at a fixed step, capped so a long
        conversation drains in about half a second rather than scrolling
        credits */
-    const step = Math.min(26, Math.max(8, Math.round(320 / items.length)));
-    const total = (items.length - 1) * step + DUR;
+    const step = Math.min(26, Math.max(8, Math.round(320 / Math.max(1, items.length))));
+    const total = Math.max(0, items.length - 1) * step + DUR;
 
     items.forEach((el, i) => {
       /* Cancel what is already animating this element FIRST. Every message
