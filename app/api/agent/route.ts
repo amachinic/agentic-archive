@@ -124,7 +124,7 @@ const TOOLS = [
     function: {
       name: "expand_similar",
       description: "Grow the working set by adding the most visually similar images to what is already in it (local fingerprints).",
-      parameters: { type: "object", properties: {} },
+      parameters: { type: "object", properties: { from_open_image: { type: "boolean", description: "true to start from the ONE image the human has open ('more like this one') instead of the working set" } } },
     },
   },
   {
@@ -161,6 +161,21 @@ const TOOLS = [
       name: "list_tags",
       description: "Open the TAG LIST under your reply: every keyterm on the images in the working set (the field, unless you narrowed it), grouped by kind with how many images carry each, and every image with its own tags, with a find box and a copy button. Use it whenever the human asks to see, list, show, count, export or copy the tags or keyterms. The list IS the answer: never type tags out yourself, and never say there are too many to give.",
       parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "open_picker",
+      description: "Open a searchable list of ONE category under your reply (artist, work, period, style, subject, mood, color, and so on) so the human can choose a value themselves. Use it when they want to browse or choose but have not named a value: 'who is in here', 'I want to look by artist', 'what moods are there'. Never list names in the reply. If they DID name one, search for it instead.",
+      parameters: {
+        type: "object",
+        properties: {
+          kind: { type: "string", enum: ["artist", "work", "carrier", "period", "style", "subject", "mood", "color", "material", "process", "format"] },
+          query: { type: "string", description: "optional: letters or part of a name to start the list on" },
+        },
+        required: ["kind"],
+      },
     },
   },
   {
@@ -319,6 +334,7 @@ const SYSTEM = [
   "- sort_field arranges whatever is showing into a sorted grid; it is the answer to sort/arrange/order/grid requests.",
   "- release_field puts the whole library back and drops any narrowing; it is the answer to everything again / reset / start over / show it all. Never answer that with a search.",
   "- Asked to see, list, count, export or copy the TAGS (of everything, or of what is showing): call list_tags. It opens the whole list under your reply, so your reply is one sentence with the counts. Never write tag names out, and never refuse for length. To list the tags of a subset (the posters, an artist), narrow first, then list_tags.",
+  "- Asked to browse or choose by a category without naming a value (artists, moods, periods): call open_picker. Never type the names out.",
   "- Category-like requests (photography, posters, book spreads, paintings, the 1960s) are filter_by_terms even when the exact word is not in the vocabulary: the filter resolves everyday aliases itself, and tells you what it substituted. search_library is for names, phrases and free text, not categories.",
   "- If the human asked to file, collect or organize, stage it with propose_folder — never claim you created anything yourself.",
   "- To FIND an artist's work, search_library(their name) FIRST: it reads the credit on every image and reaches artists not listed below. Artist names also work inside filter_by_terms, but only to narrow a set you already have.",
@@ -370,6 +386,8 @@ export async function POST(req: Request) {
          this surface (keyterms, the search box, and whatever the agent last
          put on the field); this is the one the agent was blind to. */
       filters?: string[];
+      /* the image open in the image panel */
+      selected?: number | null;
     } | null;
   if (Array.isArray(body?.messages) && body.messages.some(
     (m: unknown) => !m || typeof (m as { role?: unknown }).role !== "string"
@@ -464,7 +482,11 @@ export async function POST(req: Request) {
        itself from the field data it already holds (every node carries its
        tags), so only the scope travels: null is the whole library. */
     tagList: { ids: number[] | null } | null;
-  } = { shownIds: null, proposal: null, sort: null, release: false, candidates: null, tagList: null };
+    picker: { kind: string; query?: string } | null;
+  } = { shownIds: null, proposal: null, sort: null, release: false, candidates: null, tagList: null, picker: null };
+  const openImage = Number.isInteger(body.selected)
+    ? conn.prepare("SELECT id, ai_title, filename FROM images WHERE id = ?").get(Number(body.selected)) as { id: number; ai_title: string | null; filename: string } | undefined
+    : undefined;
   const toolLog: ToolLogRow[] = [];
 
   /* The sources the agent may reach this turn, fixed per request. On the
@@ -482,7 +504,7 @@ export async function POST(req: Request) {
      watched that agent do */
   const OWNER: Record<string, string> = {
     search_library: "curator", filter_by_terms: "curator", expand_similar: "curator",
-    show_field: "curator", sort_field: "curator", release_field: "curator", list_tags: "curator",
+    show_field: "curator", sort_field: "curator", release_field: "curator", list_tags: "curator", open_picker: "curator",
     search_outside: "historian",
     propose_folder: "manager",
   };
@@ -613,7 +635,15 @@ export async function POST(req: Request) {
         narrowed = true;
         return JSON.stringify({ count: ws.length, terms, match: mode, unknown, sample: sample() });
       }
+      case "open_picker": {
+        const kind = String(args.kind ?? "");
+        const n = (conn.prepare("SELECT COUNT(DISTINCT t.name) AS n FROM tags t JOIN image_tags it ON it.tag_id = t.id WHERE t.kind = ?").get(kind) as { n: number }).n;
+        if (!n) return JSON.stringify({ opened: false, note: "nothing is filed under that category; say so" });
+        out.picker = { kind, ...(typeof args.query === "string" && args.query.trim() ? { query: args.query.trim().slice(0, 60) } : {}) };
+        return JSON.stringify({ opened: true, choices: n, note: "The list is open under your reply. Reply in ONE short sentence asking them to choose; name none of them." });
+      }
       case "expand_similar": {
+        if (args.from_open_image === true && openImage) ws = [{ id: openImage.id, title: (openImage.ai_title || openImage.filename).slice(0, 40) }];
         if (!ws.length) return JSON.stringify({ count: 0, added: 0, note: "nothing to grow from: search or filter first." });
         const before = ws.length;
         const ids = ws.map((r) => r.id);
@@ -1017,6 +1047,10 @@ export async function POST(req: Request) {
       ", and that field IS your working set already. \"these\", \"them\", \"what is showing\" and \"the current set\" all mean exactly those images: filter, sort, show or propose over them directly. Search again only if they are plainly asking for something new."
     : "";
 
+  const inHand = openImage
+    ? "\n\nOne image is OPEN beside the chat: \"" + (openImage.ai_title || openImage.filename).slice(0, 80) + "\". \"this\", \"this one\" and \"it\" mean that image, not the field. For more like it, call expand_similar with from_open_image true, then show_field."
+    : "";
+
   /* On the hosted archive it can look but not write, and it should say so
      itself rather than leave the interface apologising afterwards. */
   const hosted = IS_HOSTED_READ_ONLY
@@ -1084,7 +1118,7 @@ export async function POST(req: Request) {
      question about the human's own library with museum results. The historian
      note has always lived here, which is exactly why that one has always been
      obeyed. */
-  const system = SYSTEM + hosted + holding + standing + outside
+  const system = SYSTEM + hosted + holding + inHand + standing + outside
     + (offNote ? "\n\n" + offNote : "")
     + "\n\nKEYTERM VOCABULARY (term(count)):\n" + vocabulary();
   const turns = body.messages
@@ -1207,6 +1241,7 @@ export async function POST(req: Request) {
         release: out.release,
         candidates: out.candidates,
         tagList: out.tagList,
+        picker: out.picker,
         /* the search odometer, handed back for the client to echo next turn —
            the only reason a pull can continue across turns at all */
         continuation: consumed,
@@ -1274,7 +1309,7 @@ export async function POST(req: Request) {
     return Response.json({
       reply, toolLog,
       ids: out.shownIds ?? out.proposal?.ids ?? null,
-      proposal: out.proposal, sort: out.sort, release: out.release,
+      proposal: out.proposal, sort: out.sort, release: out.release, picker: out.picker,
       candidates: out.candidates,
       tagList: out.tagList,
       continuation: consumed,

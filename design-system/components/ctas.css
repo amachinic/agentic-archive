@@ -90,7 +90,11 @@
   .rule__head,
   .tl-chip:not(.on),
   .tl-tag:not(.on),
-  .tl__seg button:not(.on)
+  .tl__seg button:not(.on),
+  .kp__row,
+  .kp__scope button:not(.on),
+  .kp__find button,
+  .kp__none button
 ):hover:not(:disabled) {
   background-image: linear-gradient(var(--cta-wash), var(--cta-wash));
 }
