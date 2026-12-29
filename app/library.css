@@ -273,18 +273,18 @@
 .work--railed > .pane { grid-column: 2; grid-row: 2; min-height: 0; }
 
 .graph-rail {
-  display: flex; align-items: center; gap: var(--space-1);
+  display: flex; align-items: center; gap: var(--bar-gap);
+  height: var(--bar-h-sub);
   /* The first control's LABEL lands on the topbar title's text edge, which
      is what the topbar's own padding was chosen for: "Network" and the rail
      beneath it share one left edge. The chip carries 11px of its own before
      its text (1px border + 10px padding), so the rail's gutter is the
      title's inset less that. It held while the mode toggle led the rail and
      broke when Filter took its place — measured 3px adrift. The right side
-     keeps --rail-gutter: it is trimmed against the icons, not the text. */
-  padding: 8px var(--rail-gutter) 8px calc(var(--space-3) - 11px);
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
+     is the gutter every bar shares. */
+  padding: 0 var(--rail-gutter) 0 calc(var(--space-3) - 11px);
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
-  backdrop-filter: blur(10px);
   position: relative; z-index: 7; /* dropdowns paint above the panel below */
 }
 .graph-catwrap { position: relative; display: inline-flex; }
@@ -295,11 +295,10 @@
   display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start;
   width: min(640px, 62vw);
   max-height: 240px; overflow-y: auto;
-  background: color-mix(in srgb, var(--surface) 97%, transparent);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 10px;
-  backdrop-filter: blur(12px);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
   z-index: 8;
   /* a panel hanging from the rail opens like the chat panel (panel-in) */
@@ -396,7 +395,7 @@
    moves sideways. */
 .graph-drillwrap { animation: content-fade 140ms var(--motion-ease) 120ms both; }
 
-.graph-drop--drill { --drill-h: min(360px, 52vh); }
+.graph-drop--drill { --drill-h: min(464px, 62vh); /* every category without scrolling */ }
 .drill__viewport { position: relative; height: var(--drill-h); overflow: hidden; flex: none; }
 /* two panes on one track: the contents traverse behind a frame that never
    resizes, at either depth, for any category */
@@ -460,7 +459,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 }
 .drill__cat:hover .drill__kind, .drill__cat.has-active .drill__kind { color: var(--text-primary); }
 .drill__total { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.drill__chev { color: var(--text-muted); transform: rotate(-90deg); flex: none; }
+.drill__chev { color: var(--text-muted); flex: none; }
 /* the search box pins under the address so terms do not ghost through it */
 .graph-drop--drill .drop-find { position: sticky; top: 42px; z-index: 2; background: var(--surface); }
 /* the pane owns the scroll now, not the list */
@@ -471,7 +470,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   min-height: 41px; padding: 6px 8px 6px 12px;
   background: var(--surface); border-top: 1px solid var(--border);
 }
-.drill__foot .graph-rail__clear { padding: 6px 9px 5px; font-size: 10px; }
+.drill__foot .graph-rail__clear { height: var(--bar-control-sm); font-size: 10px; }
 
 .graph-drop--tune {
   /* Settings and info moved to the rail's LEFT end. A panel right-aligned
@@ -591,9 +590,11 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em;
   background: color-mix(in srgb, var(--text-primary) 10%, var(--surface));
   color: var(--text-secondary);
-  border-radius: var(--radius-sm);
-  padding: 2px 6px 1px;
-  margin-left: 4px;
+  border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 16px; min-width: 16px; line-height: 1;
+  padding: var(--label-drop) 5px 0;
+  margin-left: 2px;
 }
 /* the Search/Prompt toggle slides a thumb instead of snapping states */
 .graph-rail .viewswitch { flex: none; position: relative; }
@@ -643,19 +644,20 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 }
 .graph-rail__topiclabel { color: var(--accent); flex: none; text-transform: uppercase; letter-spacing: 0.06em; }
 
-.graph-rail__cats { display: flex; align-items: center; gap: 2px; flex: none; }
 .graph-rail__cat {
   font-family: var(--font-mono); font-size: var(--font-input-label);
   text-transform: uppercase; letter-spacing: var(--tracking-label);
   background: transparent; color: var(--text-secondary);
   border: 1px solid transparent; border-radius: var(--radius-lg);
-  padding: 9px 10px 8px; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 6px;
+  height: var(--bar-control); padding: var(--label-drop) var(--bar-pad) 0; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; line-height: var(--label-line); flex: none;
   transition: color var(--motion-duration) var(--motion-ease),
               border-color var(--motion-duration) var(--motion-ease),
               background var(--motion-duration) var(--motion-ease);
 }
-.graph-rail__cat i { font-style: normal; font-size: 9px; color: var(--text-muted); transform: translateY(-1px); }
+.graph-rail__cat > svg { flex: none; width: 12px; height: 12px; margin: calc(-1 * var(--label-drop)) -2px 0 0; color: var(--text-muted); transition: transform var(--motion-duration) var(--motion-ease); }
+.graph-rail__cat.is-open > svg { transform: rotate(180deg); }
+.graph-helpwrap .graph-rail__cat { width: var(--bar-control); padding: 0; justify-content: center; }
 .graph-rail__cat:hover { color: var(--text-primary); border-color: var(--border); }
 .graph-rail__cat.is-open { background: var(--surface-raised, rgba(255,255,255,0.06)); color: var(--text-primary); border-color: var(--border); }
 /* .has-active is deliberately unstyled. A category holding a selection used to
@@ -671,7 +673,8 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   text-transform: uppercase; letter-spacing: 0.06em;
   background: transparent; color: #dc2626;
   border: 1px solid #dc2626; border-radius: var(--radius-lg);
-  padding: 8px 11px 7px; cursor: pointer; flex: none;
+  display: inline-flex; align-items: center; height: var(--bar-control); line-height: var(--label-line);
+  padding: var(--label-drop) var(--bar-pad) 0; cursor: pointer; flex: none;
   transition: background var(--motion-duration) var(--motion-ease),
               color var(--motion-duration) var(--motion-ease);
 }
@@ -693,10 +696,9 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   width: 520px;
   max-width: 100%;   /* the search panel has no dock to cap it */
   padding: var(--space-2);
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  background: var(--surface);
   border: 1px solid var(--border); border-top: 0; border-right: 0;
   border-radius: 0 0 0 var(--radius-lg);
-  backdrop-filter: blur(10px);
   min-height: 0;
   overflow-y: auto;
   /* it arrives after the field: down and out from under the rail. This is
@@ -708,6 +710,9 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 }
 .graph-below .chatbox { padding-bottom: 0; }
 .graph-below .graph-rail__input { width: 100%; }
+/* the list of categories fits whole, so it keeps no room for a scrollbar */
+.drill__pane:first-child { scrollbar-gutter: auto; }
+.chathead .graph-topic { line-height: 14px; padding-top: calc(var(--label-drop) * 2); }
 .graph-topic {
   min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -2078,10 +2083,9 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
      scrollbar — measured, not guessed. contain:size takes the table's
      content out of the sizing conversation entirely. */
   contain: size;
-  /* the panel's own dress: same wash, same blur, joined at its LEFT
-     hairline — the table's outer edge takes over the panel's corner */
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  backdrop-filter: blur(10px);
+  /* the panel's own dress, joined at its LEFT hairline — the table's outer
+     edge takes over the panel's corner */
+  background: var(--surface);
   border: 1px solid var(--border); border-top: 0; border-right: 0;
   border-radius: 0 0 0 var(--radius-lg);
 }
@@ -2096,9 +2100,8 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 /* the table follows its panel: gone when the panel collapses or leaves */
 .graph-below--chat.is-collapsed + .lighttable { display: none; }
 @media (max-width: 900px) { .lighttable { display: none; } }
-/* head height matches the chathead exactly (16px panel pad + 41px head,
-   measured), so ONE rule runs unbroken across both panes */
-.lt__head { display: flex; align-items: center; gap: 10px; flex: none; height: 57px; padding: 0 14px; border-bottom: 1px solid var(--border); }
+/* head height matches the chathead's, so ONE rule runs unbroken across both */
+.lt__head { display: flex; align-items: center; gap: 10px; flex: none; height: var(--bar-h-sub); padding: 0 14px; border-bottom: 1px solid var(--border); }
 .lt__t { font-family: var(--font-mono); font-size: var(--font-input-xs); letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-secondary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lt__sub { flex: none; font-family: var(--font-mono); font-size: var(--font-input-2xs); letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); margin-left: auto; }
 .lt__grid {
@@ -2188,12 +2191,13 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 
 /* "Close" and "clear": text in the same grey rounded ground as the X was */
 .closebtn {
-  font-family: var(--font-mono); font-size: 10px;
-  text-transform: uppercase; letter-spacing: 0.06em;
+  font-family: var(--font-mono); font-size: var(--font-input-label);
+  text-transform: uppercase; letter-spacing: var(--tracking-label);
   background: color-mix(in srgb, var(--text-primary) 7%, var(--surface));
   color: var(--text-secondary);
-  border: 0; border-radius: var(--radius-md);
-  padding: 7px 10px 6px;
+  border: 0; border-radius: var(--radius-lg);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: var(--bar-control); line-height: var(--label-line); padding: var(--label-drop) var(--bar-pad) 0;
   cursor: pointer; flex: none;
   transition: background var(--motion-duration) var(--motion-ease),
               color var(--motion-duration) var(--motion-ease);
@@ -2202,25 +2206,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 
 /* pieces that only exist inside the mobile drawers */
 .sheet-only { display: none; }
-.filtersheet__actions { display: flex; align-items: center; gap: 10px; }
-
-/* At tablet and compact-desktop widths, the controls take one row and the
-   full category set wraps beneath it instead of being clipped by the stage. */
-@media (min-width: 721px) and (max-width: 1180px) {
-  .graph-rail { flex-wrap: wrap; }
-  .graph-rail__cats {
-    order: 10;
-    flex-basis: 100%;
-    flex-wrap: wrap;
-  }
-  .graph-rail__cats .graph-catwrap { position: static; }
-  .graph-rail__cats .graph-drop {
-    left: 10px; right: 10px;
-    top: calc(100% + 4px);
-    width: auto;
-  }
-  .graph-rail__cats .graph-catwrap[data-filter-kind] .graph-drop--terms { left: 10px; right: 10px; }
-}
+.filtersheet__actions { display: flex; align-items: center; gap: var(--bar-gap); }
 
 /* ============================================================
    Mobile: filters become a two-row horizontal scroller, search and
@@ -2229,8 +2215,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
    ============================================================ */
 @media (max-width: 720px) {
   /* ---- network rail: toggle + Filter button + info, nothing else ---- */
-  .graph-rail { gap: 8px; padding: 6px 8px; }
-  .graph-rail__cats { display: none; }
+  .graph-rail { gap: 8px; padding: 0 8px; }
   /* Mobile already had this problem solved: .graph-filterbtn opens the
      bottom drawer. The narrow stage collapses the rail here too, so hide the
      desktop door rather than offer two of them. */
@@ -2270,7 +2255,6 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
     gap: 10px;
   }
   .filtersheet__actions { display: flex; align-items: center; gap: 10px; }
-  .filtersheet__actions .graph-rail__clear { padding: 6px 10px 5px; }
 
   /* expand/collapse breathes: the 0fr -> 1fr grid glide, nothing snaps */
   .fsec__wrap {
@@ -2334,7 +2318,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
     max-height: 74vh;
     border: 1px solid var(--border); border-bottom: 0;
     border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
-    background: color-mix(in srgb, var(--surface) 97%, transparent);
+    background: var(--surface);
     transform: translateY(105%);
     transition: transform 300ms var(--motion-ease);
     animation: none;
@@ -2521,16 +2505,17 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   gap: 10px; flex: none;
   /* pulled out to the panel's edges so the rule spans the full width and
      reads as the lid the thread scrolls under */
-  margin: 0 calc(-1 * var(--space-2));
-  padding: 0 var(--space-2) 12px;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
+  height: var(--bar-h-sub);
+  padding: 0 var(--space-2);
   border-bottom: 1px solid var(--border);
 }
-.graph-below--chat.is-collapsed .chathead { padding-bottom: 0; border-bottom: 0; }
+.graph-below--chat.is-collapsed .chathead { border-bottom: 0; margin-bottom: calc(-1 * var(--space-2)); }
 .chathead__toggle {
   display: inline-grid; place-items: center;
-  width: 28px; height: 28px; padding: 0; flex: none;
+  width: var(--bar-control); height: var(--bar-control); padding: 0; flex: none;
   background: transparent;
-  border: 0; border-radius: var(--radius-md);
+  border: 0; border-radius: var(--radius-lg);
   color: var(--text-muted); cursor: pointer;
   transition: background var(--motion-duration) var(--motion-ease),
               color var(--motion-duration) var(--motion-ease);
@@ -2618,13 +2603,13 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 /* the bar above the list: the grey pill on the left, the X at the far right */
 .chat-hist__bar {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none;
-  padding: 10px var(--space-2); border-bottom: 1px solid var(--border);
+  height: var(--bar-h-sub); padding: 0 var(--space-2); border-bottom: 1px solid var(--border);
 }
 .chat-hist__new { display: inline-flex; align-items: center; gap: 6px; }
 .chat-hist__new svg { display: block; flex: none; }
 .chat-hist__close {
-  flex: none; width: 26px; height: 26px; display: grid; place-items: center;
-  background: none; border: 0; border-radius: var(--radius-md);
+  flex: none; width: var(--bar-control); height: var(--bar-control); padding: 0; display: grid; place-items: center;
+  background: none; border: 0; border-radius: var(--radius-lg);
   color: var(--text-muted); cursor: pointer;
   transition: color var(--motion-duration) var(--motion-ease), background var(--motion-duration) var(--motion-ease);
 }
@@ -2930,11 +2915,11 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   background: var(--bg);
 }
 .fieldskel__rail {
-  height: 44px; flex: none;
+  height: var(--bar-h-sub); flex: none;
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  background: var(--surface);
 }
-.fieldskel__field { position: absolute; inset: 44px 0 0 0; }
+.fieldskel__field { position: absolute; inset: var(--bar-h-sub) 0 0 0; }
 .fieldskel__card {
   position: absolute;
   border: 1px solid var(--border);

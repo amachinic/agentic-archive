@@ -1018,32 +1018,9 @@ export default function GraphView({
   const [selected, setSelected] = useState<number | null>(null);
   const [trail, setTrail] = useState<number[]>([]);
 
-  /* ---- the collapsing rail ----
-     The rail is its own row ABOVE the inspector and the stage (.work--railed),
-     not a strip inside the stage. Selecting a card opens the inspector BELOW
-     it, so the filter menu stays exactly where it was: it neither slides
-     right by the inspector's width nor folds into FILTERS because a card was
-     picked. It used to live in the stage, and the inspector, a flex sibling
-     of the stage, narrowed both: the whole menu jumped ~500px and collapsed.
-
-     What it still answers to is its OWN width. Thirteen category chips are
-     ~1443px of chrome; on a window too narrow for them the rail is the one
-     FILTERS door, chosen by measuring the rail itself (the 721-1180px wrap
-     rule at library.css interrogates the viewport, which is not the thing
-     that runs out of room). */
-  const RAIL_FITS_AT = 1560; // the natural rail (1443px) rounded up to cover Clear (1532px)
-  const railRef = useRef<HTMLDivElement | null>(null);
-  const [railW, setRailW] = useState(Infinity);
-  useEffect(() => {
-    const el = railRef.current;
-    if (!el) return;
-    const measure = () => { const w = el.getBoundingClientRect().width; if (w > 0) setRailW(w); };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const railCollapsed = railW < RAIL_FITS_AT;
+  /* The rail is its own row ABOVE the inspector and the stage
+     (.work--railed), not a strip inside the stage. Selecting a card opens
+     the inspector BELOW it, so the filter menu stays exactly where it was. */
   /* which room the collapsed panel is showing: null = the category list,
      a kind = that category's terms. Whether the panel is actually DEEP is
      derived later, from whether that room exists in kinds — never from the
@@ -1550,24 +1527,6 @@ export default function GraphView({
       window.removeEventListener("keydown", esc);
     };
   }, [openKind]);
-
-  /* The collapse must not throw away where you were. A category menu open on
-     the wide rail reopens as that category's room inside the panel, and comes
-     back out to its own chip when the rail expands again — the two key spaces
-     already match, so this is a hand-off rather than a translation. Without
-     it, openKind is left pointing at a trigger that no longer exists and the
-     Escape handler below focuses a dead node, stranding the keyboard. */
-  const railCarry = useRef({ openKind, drillKind });
-  railCarry.current = { openKind, drillKind };
-  useEffect(() => {
-    const { openKind: k, drillKind: d } = railCarry.current;
-    if (railCollapsed) {
-      if (k && k !== "all" && k !== "tune" && k !== "help") { setDrillKind(k); setOpenKind("all"); }
-    } else {
-      if (k === "all") setOpenKind(d);
-      setDrillKind(null);
-    }
-  }, [railCollapsed]);
 
   /* live search settles for a beat before the field re-pools, so typing
      does not thrash the spawn animations */
@@ -3888,7 +3847,7 @@ export default function GraphView({
       {/* The rail heads the work area and spans it; the inspector and the
           stage share the row beneath (see .work--railed). */}
       <div className="work work--railed">
-        <div className="graph-rail" ref={railRef}>
+        <div className="graph-rail">
           <button
             className={"graph-rail__cat graph-filterbtn" + (filterTags.length > 0 ? " has-active" : "")}
             onClick={() => { setFilterSheetOpen(true); setSheetOpen(false); }}
@@ -3896,23 +3855,18 @@ export default function GraphView({
             Filter
             {filterTags.length > 0 && <span className="cat-count">{filterTags.length}</span>}
           </button>
-          {/* The rail has two forms. Wide, it is thirteen chips. Narrow —
-              because a card is selected, or because the stage simply is
-              not wide enough — it is one FILTERS door onto a panel with
-              two rooms: the categories, and one category's terms.
+          {/* One FILTERS door at every width, onto a panel with two rooms:
+              the categories, and one category's terms. Laid out along the
+              rail they ran to thirteen menus, and folding the sidebar was
+              enough to swap one form for the other.
               .graph-catwrap is load-bearing, not decoration: the away
               handler above tests .closest(".graph-catwrap"), so the panel
               gets dismiss-on-outside-click for free, and the
               graph-filter-trigger- id convention keeps Escape's refocus
               working with no second listener. */}
-          {railCollapsed ? (
             <>
-              {/* No vocabulary, no door. The wide rail gets this for
-                  free — it maps kinds, so an untagged archive simply
-                  shows no chips — but the collapsed rail renders ONE
-                  control and would have rendered it over nothing: a
-                  FILTERS button opening on an empty panel, which is
-                  the same void by another route. */}
+              {/* No vocabulary, no door: an untagged archive would open an
+                  empty panel. */}
               {kinds.length > 0 && (
               <span className="graph-catwrap graph-drillwrap" data-filter-kind="all">
                 <button
@@ -3929,7 +3883,7 @@ export default function GraphView({
                 >
                   Filters
                   {engagedKinds > 0 && <span className="cat-count">{engagedKinds}</span>}
-                  {" "}<i>▾</i>
+                  <IconChevronDown />
                 </button>
                 {openKind === "all" && (
                   <div
@@ -4061,78 +4015,6 @@ export default function GraphView({
                 </button>
               )}
             </>
-          ) : (
-          <div className="graph-rail__cats">
-            {kinds.map((g) => {
-              const selCount = g.items.filter((t) => filterTags.includes(t.name)).length;
-              const visibleTerms = alphabetizeTerms(narrowTerms(g.items));
-              const filterPanelId = "graph-filter-panel-" + g.kind;
-              return (
-                <span key={g.kind} className="graph-catwrap" data-filter-kind={g.kind}>
-                  <button
-                    type="button"
-                    id={"graph-filter-trigger-" + g.kind}
-                    className={
-                      "graph-rail__cat" +
-                      (openKind === g.kind ? " is-open" : "") +
-                      (selCount > 0 ? " has-active" : "")
-                    }
-                    onClick={() => setOpenKind(openKind === g.kind ? null : g.kind)}
-                    aria-expanded={openKind === g.kind}
-                    aria-controls={filterPanelId}
-                  >
-                    {KIND_LABEL[g.kind] ?? g.kind}
-                    {selCount > 0 && <span className="cat-count">{selCount}</span>}
-                    {" "}<i>▾</i>
-                  </button>
-                  {openKind === g.kind && (
-                    <div
-                      id={filterPanelId}
-                      className="graph-drop graph-drop--terms"
-                      role="group"
-                      aria-label={(KIND_LABEL[g.kind] ?? g.kind) + " filters"}
-                    >
-                      {g.items.length > TERM_SEARCH_AT && (
-                        <div className="drop-find">
-                          <input
-                            autoFocus
-                            value={termQ}
-                            placeholder={"Search " + g.items.length + " " + (KIND_LABEL[g.kind] ?? g.kind).toLowerCase() + " terms..."}
-                            onChange={(e) => setTermQ(e.target.value)}
-                            aria-label={"Narrow the " + g.kind + " list"}
-                          />
-                          {termQ && <span className="drop-find__n" role="status" aria-live="polite">{visibleTerms.length} of {g.items.length}</span>}
-                        </div>
-                      )}
-                      <div className="graph-drop__list">
-                        {visibleTerms.length === 0 && (
-                          <span className="drop-find__none">nothing matches &ldquo;{termQ}&rdquo;</span>
-                        )}
-                        {visibleTerms.map((t) => (
-                          <FilterCheckboxRow
-                            key={t.id}
-                            term={t}
-                            checked={filterTags.includes(t.name)}
-                            onToggle={toggleFilterTag}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </span>
-              );
-            })}
-            {filterTags.length > 0 && (
-              <button
-                className="graph-rail__clear"
-                onClick={() => setFilterTags([])}
-                title="Remove all selected keyterms"
-              >
-                Clear<span className="cat-count">{filterTags.length}</span>
-              </button>
-            )}
-          </div>
-          )}
           <span className="graph-catwrap graph-tunewrap">
             <button
               type="button"
@@ -4142,7 +4024,7 @@ export default function GraphView({
               aria-expanded={openKind === "tune"}
               aria-controls="graph-filter-panel-tune"
             >
-              Settings <i>▾</i>
+              Settings<IconChevronDown />
             </button>
             {openKind === "tune" && (
               <div id="graph-filter-panel-tune" className="graph-drop graph-drop--tune">{tuneControls}</div>

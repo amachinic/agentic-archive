@@ -220,7 +220,7 @@ export default function Sidebar({
       <div className="sidebar__brand">
         <Link href="/" className="sidebar__mark">
           <AtlasMark className="sidebar__mark-logo" />
-          Atlas
+          <span className="sidebar__word">Atlas</span>
         </Link>
         {hostedDemo && (
           <a

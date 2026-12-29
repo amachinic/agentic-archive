@@ -1,0 +1,50 @@
+/* ============================================================
+   BARS — Orchard design system
+   Every horizontal strip that holds controls: the top bar, the sidebar's
+   brand row beside it, the filter rail, a panel's head (the chat, the
+   outside finds, History).
+
+   ONE LINE. A bar centres its controls and every control in it has one of
+   the heights below, so each sits on the bar's middle. Nothing in a bar
+   sets a height or a vertical padding of its own.
+
+     --bar-h          52px  the top bar, and the brand row beside it
+     --bar-h-sub      48px  the filter rail and every panel head
+     --bar-control    30px  what you press: menus, icon buttons, Clear
+     --bar-control-sm 26px  what you read, and what sits inside another
+                            control: a count pill, a segment, the theme
+                            switch
+     --bar-gap         6px  between controls
+     --bar-pad        10px  inside a control, either side of its label
+     --bar-gutter     16px  from a bar's last control to its edge. The top
+                            bar, the rail and the chat's head share it, so
+                            their right ends line up.
+
+   LABELS. Uppercase mono, --font-input-label on an 11px line, with
+   --label-drop as padding-top. The browser sets text on whole pixels, so
+   in a 26 or 30px control a label can sit exactly on the middle at 1x and
+   at best half a pixel off at 2x. Of eight settings measured at 1x, 1.33x,
+   2x and 4x this pair is the closest at every one. Change them here only.
+
+   SHAPE. What you read is a full round (.pill). What you press is
+   --radius-lg.
+
+   SURFACE. A bar and a panel are solid: --surface, no transparency and no
+   blur. The field moves behind them, and text over a moving picture is
+   harder to read whatever the blur.
+
+   ONE FILTERS MENU. The rail holds Filters, Settings and help at every
+   width. The categories are a list inside Filters; they are never laid out
+   along the rail.
+   ============================================================ */
+:root {
+  --bar-h: 52px;
+  --bar-h-sub: 48px;
+  --bar-control: 30px;
+  --bar-control-sm: 26px;
+  --bar-gap: 6px;
+  --bar-pad: 10px;
+  --bar-gutter: 16px;
+  --label-line: 11px;
+  --label-drop: 1px;
+}

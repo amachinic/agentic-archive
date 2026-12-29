@@ -4,6 +4,7 @@
 @import "../design-system/foundations/icons.css";
 @import "../design-system/components/ctas.css";
 @import "../design-system/components/toggles.css";
+@import "../design-system/components/bars.css";
 
 /* ============================================================
    ATLAS — global stylesheet.
@@ -23,7 +24,7 @@
   /* The rail floats over the canvas on a tighter gutter than the chrome
      around it. The topbar has to borrow it for its right end, or the theme
      toggle floats inboard of the help button sitting directly beneath. */
-  --rail-gutter: 10px;
+  --rail-gutter: var(--bar-gutter);
   --font-sans: "Neue Haas Unica", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: "Input Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   --weight-light: 300;
@@ -60,10 +61,10 @@
   --motion-ease-loop: cubic-bezier(0.4, 0, 0.6, 1);
 
   --sidebar-w: 244px;
-  --topbar-h: 56px;
+  --topbar-h: var(--bar-h);
   /* ONE height for every interactive control: buttons, fields, dropdowns.
      Change it here and the whole chrome resizes together. */
-  --control-h: 38px;
+  --control-h: 34px;
   /* Fluid: ~30% of the window on a big screen, never cramped, never half the app. */
   --inspector-w: clamp(400px, 30vw, 600px);
 
@@ -299,15 +300,18 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   letter-spacing: var(--tracking-body);
   color: var(--text-primary);
 }
+.sidebar__word { text-box: trim-both cap alphabetic; }
 .sidebar__mark-logo { width: 18px; height: 18px; flex: none; }
 .sidebar__demo {
   position: relative;
   flex: none;
-  padding: 3px 5px;
-  border: 1px solid var(--border-strong);
+  display: inline-flex; align-items: center;
+  height: 20px; padding: var(--label-drop) 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 9px;
   line-height: 1;
   text-transform: uppercase;
   text-decoration: none;
@@ -711,15 +715,9 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   gap: var(--space-2);
   height: var(--topbar-h);
   flex: none;
-  /* Asymmetric on purpose, and both halves are measured, not guessed.
-     LEFT --space-3: puts the title on x=268, exactly where the first rail
-     control's label starts, so the two rows share a text edge.
-     RIGHT: align on what the eye sees, which is not the boxes. The help
-     button below pads its glyph by 10px inside a 1px border, so its box
-     reaches 11px past the mark it appears to end on; the theme switch has
-     no such inset -- its border IS its edge. Adding that 11px back puts the
-     switch flush with the glyph rather than 11px proud of it. */
-  padding: 0 calc(var(--rail-gutter) + 11px) 0 var(--space-3);
+  /* LEFT --space-3 puts the title where the rail's first label starts;
+     RIGHT is the gutter every bar shares (design-system/components/bars.css) */
+  padding: 0 var(--rail-gutter) 0 var(--space-3);
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
@@ -739,28 +737,32 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   font-weight: var(--weight-regular);
   letter-spacing: var(--tracking-body);
   line-height: 1;
+  /* the capitals' own middle, not the line box's, meets the bar's */
+  text-box: trim-both cap alphabetic;
   white-space: nowrap;
 }
 .topbar__spacer { flex: 1; }
 .gh-link {
-  display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 10px;
-  border-radius: var(--radius-md); color: var(--text-secondary);
+  display: inline-grid; place-items: center; width: var(--bar-control); height: var(--bar-control);
+  margin-right: calc(var(--bar-gap) - var(--space-2) + 2px);
+  border-radius: var(--radius-lg); color: var(--text-secondary);
   transition: color var(--motion-duration) var(--motion-ease), background var(--motion-duration) var(--motion-ease);
 }
 .gh-link svg { display: block; }
 .gh-link:hover { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 7%, var(--surface)); }
 
-.viewswitch { display: flex; gap: 2px; padding: 2px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.viewswitch { display: flex; align-items: center; gap: 2px; padding: 2px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .viewswitch a,
 .viewswitch button {
   flex: 1;
-  text-align: center;
+  display: inline-flex; align-items: center; justify-content: center;
+  height: var(--bar-control-sm);
   border: 0;
   background: transparent;
   cursor: pointer;
-  padding: 6px 11px 4px; /* optical centre for the uppercase mono */
-  line-height: 1;
-  border-radius: var(--radius-sm);
+  padding: var(--label-drop) 12px 0;
+  line-height: var(--label-line);
+  border-radius: var(--radius-md);
   font-family: var(--font-mono);
   font-size: var(--font-input-label); /* the size .graph-rail__cat reads at, beside it */
   letter-spacing: var(--tracking-label);
@@ -799,7 +801,7 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   /* 1px top: uppercase mono has no descenders, so geometric centering reads
      high; the nudge puts the caps on the optical middle (same correction the
      portfolio pills carry). */
-  padding: 1px 16px 0;
+  padding: var(--label-drop) 14px 0;
   line-height: 1;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
@@ -839,17 +841,17 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
   display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
   /* fixed box + flex centering + 1px optical nudge: the glyphs sit dead
      centre of the pill, and the pill sits dead centre of the row */
-  height: 24px;
-  padding: 1px 0.95rem 0;
+  height: var(--bar-control-sm);
+  padding: var(--label-drop) 12px 0;
   font-family: var(--font-mono);
   font-size: var(--font-input-label);
   text-transform: uppercase;
   letter-spacing: var(--tracking-label);
-  line-height: 1;
+  line-height: var(--label-line);
   color: var(--text-secondary);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 999px;
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
