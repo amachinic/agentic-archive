@@ -62,6 +62,8 @@
 
   --sidebar-w: 244px;
   --topbar-h: var(--bar-h);
+  /* the chat panel, until its edge is dragged */
+  --chat-w: 440px;
   /* ONE height for every interactive control: buttons, fields, dropdowns.
      Change it here and the whole chrome resizes together. */
   --control-h: 34px;

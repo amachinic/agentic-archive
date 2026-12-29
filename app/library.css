@@ -693,7 +693,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
      far side, the field open between them. Hanging right, it divides on its
      left and rounds its bottom-LEFT corner — the mirror of what it was. */
   align-self: flex-end;
-  width: 520px;
+  width: var(--chat-w);
   max-width: 100%;   /* the search panel has no dock to cap it */
   padding: var(--space-2);
   background: var(--surface);
@@ -2056,8 +2056,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
      the history sheet inside it all in one place. Collapsed, it is the
      head alone again. */
   flex: 1;
-  /* Below about 1160px the inspector leaves the stage narrower than the
-     panel's 520px, and the surplus has to go somewhere. Hanging left it
+  /* The inspector can leave the stage narrower than the panel, and the surplus has to go somewhere. Hanging left it
      went off the stage's right edge and cost a hairline; hanging right it
      would go off the LEFT edge, where every line of the conversation
      begins — the one edge that cannot be spared. So the dock is capped by
@@ -2092,7 +2091,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 /* it opens like the chat panel it sits beside (panel-in), at its full width
    at once: it used to grow sideways out of the panel's edge, the one panel
    that slid. Closing is instant, as every exit is. */
-.lighttable.is-in { width: 400px; opacity: 1; animation: panel-in var(--motion-panel) var(--motion-ease) both; }
+.lighttable.is-in { width: 400px; min-width: min(400px, 50%); /* a wide chat gives way to it */ opacity: 1; animation: panel-in var(--motion-panel) var(--motion-ease) both; }
 /* while the table is open the panel's rounded corner passes to it */
 .chatdock:has(.lighttable.is-in) > .graph-below { border-radius: 0; }
 /* content holds its shape while the pane's width animates */
@@ -2498,6 +2497,26 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 /* ---- the conversation shell: a fixed header, a scrolling thread, and a
    composer that never leaves the bottom of the panel ---- */
 .graph-below--chat { overflow: hidden; display: flex; flex-direction: column; }
+/* its left edge sizes it (GraphView, "the panel's width"). Nothing is drawn
+   until it is pointed at, then the hairline itself turns a shade stronger:
+   never a bar, never white. */
+.chat-edge { display: none; }
+@media (min-width: 721px) {
+  .graph-below--chat { position: relative; }
+  .chat-edge {
+    display: block; position: absolute; z-index: 20; left: 0; top: 0; bottom: 0; width: 8px;
+    cursor: col-resize; touch-action: none;
+  }
+  .chat-edge::after {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1px;
+    background: var(--border-strong); opacity: 0; transition: opacity var(--motion-duration) var(--motion-ease);
+  }
+  .chat-edge:is(:hover, :focus-visible)::after, .chat-resizing .chat-edge::after { opacity: 1; }
+  .graph-below--chat.is-collapsed .chat-edge { display: none; }
+}
+/* the hint keeps to one line in a narrow panel */
+.graph-below--chat .graph-ci__text::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.chat-resizing { cursor: col-resize; user-select: none; }
 .graph-below--chat .chatbox { flex: 1; min-height: 0; gap: 0; }
 .graph-below--chat.is-collapsed .chatbox { flex: none; }
 .chathead {
@@ -2951,7 +2970,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 .kp--long { height: 420px; }
 /* on a shorter window it gives up some height, so the introduction and the
    first square of the line stay in view above it */
-@media (min-width: 721px) { .kp--long { height: clamp(300px, 100vh - 472px, 420px); } }
+@media (min-width: 721px) { .kp--long { height: clamp(300px, 100vh - 493px, 420px); } }
 .kp__find {
   flex: none; display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 8px 0 13px;
   border-bottom: 1px solid var(--kp-rule); color: var(--text-muted);

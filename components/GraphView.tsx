@@ -939,6 +939,9 @@ function OutIcon({ kind }: { kind: OutRow["icon"] }) {
  *  client render cannot disagree about which field was handed over. */
 export const FIELD_DEFAULTS = { min: 0.82, mode: "blend" as const, edgesPerNode: 6 };
 
+/* the chat panel's narrowest, and the field it always leaves showing */
+const CHAT_MIN = 340, CHAT_SPARE = 160;
+
 export default function GraphView({
   keyterms = [],
   initialGraph,
@@ -3304,8 +3307,10 @@ export default function GraphView({
     const ro = new ResizeObserver((entries) => {
       /* the drain owns every height in here while it runs */
       if (scroll.dataset.draining) return;
+      const sizing = document.body.classList.contains("chat-resizing");
       for (const e of entries) {
         const el = e.target as HTMLElement;
+        if (sizing) { known.set(el, el.getBoundingClientRect().height); continue; }
         /* While one of OUR animations drives this element, every reading is
            a mid-flight value: recording those into known is what once made
            each finished glide spawn the next -- an endless 24px->120px loop
@@ -3381,6 +3386,40 @@ export default function GraphView({
     mo.observe(scroll, { childList: true });
     return () => { mo.disconnect(); ro.disconnect(); };
   }, [panelIn]);
+
+  /* ---- the panel's width ----
+     Its left edge is a handle: drag it to any width between CHAT_MIN and
+     what the stage can spare, double-click for the default, arrows from the
+     keyboard. The width is a CSS variable, so a drag never re-renders the
+     conversation, and it is remembered in this browser. */
+  const chatDrag = useRef<{ x: number; w: number } | null>(null);
+  useEffect(() => {
+    try {
+      const w = Number(localStorage.getItem("atlas-chat-w"));
+      if (w) document.documentElement.style.setProperty("--chat-w", Math.max(CHAT_MIN, w) + "px");
+    } catch { /* blocked storage */ }
+  }, []);
+  function sizeChat(w: number | null) {
+    const root = document.documentElement;
+    if (w === null) root.style.removeProperty("--chat-w");
+    else {
+      /* some of the field, and the outside finds if they are open, keep their room */
+      const stage = document.querySelector(".graph-top")?.clientWidth ?? innerWidth;
+      const table = document.querySelector<HTMLElement>(".lighttable.is-in")?.offsetWidth ?? 0;
+      root.style.setProperty("--chat-w", Math.round(Math.max(CHAT_MIN, Math.min(stage - table - CHAT_SPARE, w))) + "px");
+    }
+    try {
+      if (w === null) localStorage.removeItem("atlas-chat-w");
+      else localStorage.setItem("atlas-chat-w", String(parseInt(root.style.getPropertyValue("--chat-w"), 10)));
+    } catch { /* blocked storage */ }
+  }
+  /* while it is being sized the rows follow at once, without their glide */
+  const chatSizing = (on: boolean) => {
+    if (on) document.body.classList.add("chat-resizing");
+    else requestAnimationFrame(() => requestAnimationFrame(() => { if (!chatDrag.current) document.body.classList.remove("chat-resizing"); }));
+  };
+  const chatWidth = (el: Element) => el.parentElement!.getBoundingClientRect().width;
+  const endChatDrag = () => { if (chatDrag.current) { chatDrag.current = null; chatSizing(false); } };
 
   const clearingRef = useRef(false);
   function clearPrompt() {
@@ -4264,6 +4303,30 @@ export default function GraphView({
                    edge and slides out when outside finds arrive */
                 <div className="chatdock">
                 <div className={"graph-below graph-below--chat" + (conversationCollapsed ? " is-collapsed" : "") + (sheetOpen && !filterSheetOpen ? " is-open" : "")}>
+                  <div
+                    className="chat-edge"
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Chat panel width. Drag, or use the left and right arrows."
+                    title="Drag to resize · double-click to reset"
+                    tabIndex={0}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      chatDrag.current = { x: e.clientX, w: chatWidth(e.currentTarget) };
+                      chatSizing(true);
+                    }}
+                    onPointerMove={(e) => { const d = chatDrag.current; if (d && e.clientX !== d.x) sizeChat(d.w + d.x - e.clientX); }}
+                    onPointerUp={endChatDrag}
+                    onPointerCancel={endChatDrag}
+                    onLostPointerCapture={endChatDrag}
+                    onDoubleClick={() => { chatSizing(true); sizeChat(null); chatSizing(false); }}
+                    onKeyDown={(e) => {
+                      const by = e.key === "ArrowLeft" ? 24 : e.key === "ArrowRight" ? -24 : 0;
+                      if (!by) return;
+                      e.preventDefault(); chatSizing(true); sizeChat(chatWidth(e.currentTarget) + by); chatSizing(false);
+                    }}
+                  />
                   <div
                     className="sheet-grab"
                     onPointerDown={grabDown}
