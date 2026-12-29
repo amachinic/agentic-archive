@@ -362,7 +362,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null) as
     {
       messages?: ChatMsg[]; field?: number[]; historian?: boolean; mute?: string[];
-      /* every archetype switch, so a lens the human turned off cannot act */
+      /* every skill's switch, so one the human turned off cannot act */
       agents?: Record<string, boolean>;
       /* the search's odometer, echoed back by the client between turns:
          query → source → how many that source has already delivered for it.
@@ -507,7 +507,7 @@ export async function POST(req: Request) {
      none is stored there -- so a visitor may search museums but can never
      ride an account that is not theirs.
 
-     The Historian lens is a SETTING: a request that says historian: false
+     The Historian skill is a SETTING: a request that says historian: false
      has switched it off in Agents, and the tool is genuinely withdrawn for
      the turn, not hidden client-side. */
   const historianOff = body.historian === false;
@@ -772,7 +772,7 @@ export async function POST(req: Request) {
         if (!outsideSources.length) {
           return JSON.stringify({
             error: historianOff
-              ? "the Historian lens is switched off in Agents, so outside search is retired this turn. Say so; do not retry."
+              ? "the Historian skill is switched off in Agents, so outside search is retired this turn. Say so; do not retry."
               : "no outside sources are connected. Tell the human to connect one under Agents → Connections.",
           });
         }
@@ -1182,7 +1182,7 @@ export async function POST(req: Request) {
      a tool it was not given will try to call it anyway; a model given a tool
      with no guidance will use it for requests the library already answers. */
   const outside = outsideSources.length
-    ? "\n\nsearch_outside is the HISTORIAN lens: it reaches these connected sources: " + outsideSources.join(", ") +
+    ? "\n\nsearch_outside is the HISTORIAN skill: it reaches these connected sources: " + outsideSources.join(", ") +
       ". Use it ONLY when the human asks for images beyond the library — new material, museums, 'find more like this from outside'. " +
       "The library always comes first for anything it can answer. Candidates are not in the library: never file, sort or count them as if they were." +
       "\n- Outside searches for a MOOD or THEME are a plan of 3 to 5 DIFFERENT probes, because catalogues only match their own words. Probe the synonyms, the iconography (vanitas, lamentation, elegy), and the movements and artists art history files under that mood — a search for melancholy that never probes Munch, the Symbolists or Picasso's blue period has only searched the word, not the subject." +
@@ -1204,7 +1204,7 @@ export async function POST(req: Request) {
       "\n- Candidates can NEVER be filed into a folder — propose_folder files LIBRARY images only, and acquiring outside finds into the library is not built yet ANYWHERE, the local build included. If asked to keep or file candidates: gather them onto the light table, say filing outside finds is not possible yet, and point at Copy log as the record. Never imply another build or place could file them." +
       probeLedgerBrief()
     : historianOff
-      ? "\n\nThe Historian lens is switched off in Agents, so you have no outside-search tool this turn. If the human asks to search museums or outside platforms, say the Historian is switched off and where the switch lives."
+      ? "\n\nThe Historian skill is switched off in Agents, so you have no outside-search tool this turn. If the human asks to search museums or outside platforms, say the Historian is switched off and where the switch lives."
       : IS_HOSTED_READ_ONLY
       ? "\n\nOutside sources (museum and platform search) are a local-runtime capability and are not available on this hosted archive. If the human asks to search museums or outside platforms, say that plainly."
       : "\n\nNo outside source is connected, and you have no tool for reaching one. If the human asks to search museums or outside platforms, say so plainly and point them to Agents → Connections.";
@@ -1229,7 +1229,7 @@ export async function POST(req: Request) {
   const offNote = [...agentsOff]
     .filter((a) => ["curator", "manager", "archivist"].includes(a))
     .map((a) => a === "curator"
-      ? "The Curator is switched off in Agents, so you cannot search, filter, sort or re-form the field this turn. Say which agent is off and that its switch is on the Agents page. Do not claim Atlas is off. Do not pretend to have done the work. And do NOT reach for another lens instead: a question about the human OWN library is never answered with outside or museum results — the Historian is a different agent, not a stand-in for this one."
+      ? "The Curator is switched off in Agents, so you cannot search, filter, sort or re-form the field this turn. Say which skill is off and that its switch is on the Agents page. Do not claim Atlas is off. Do not pretend to have done the work. And do NOT reach for another skill instead: a question about the human OWN library is never answered with outside or museum results — the Historian is a different skill, not a stand-in for this one."
       : a === "manager"
       ? "The Media Manager is switched off in Agents, so you cannot stage a folder this turn. Say so and name the switch; never imply something was filed."
       : "The Archivist is switched off in Agents, so tagging and cataloguing are unavailable this turn. Say so and name the switch.")
@@ -1263,7 +1263,7 @@ export async function POST(req: Request) {
   const tools = TOOLS.filter((t) => {
     const owner = OWNER[t.function.name];
     if (owner && agentsOff.has(owner)) return false;
-    /* see above: with the field-forming lens off, an outside search is only on
+    /* see above: with the field-forming skill off, an outside search is only on
        the table when the human asked for one */
     if (t.function.name === "search_outside" && agentsOff.has("curator") && !askedOutside) return false;
     if (t.function.name === "propose_folder") return !IS_HOSTED_READ_ONLY;
@@ -1271,7 +1271,7 @@ export async function POST(req: Request) {
     return true;
   });
   /* Told plainly, so the refusal names the right agent and the right switch
-     instead of blaming Atlas for a lens the human turned off deliberately. */
+     instead of blaming Atlas for a skill the human turned off deliberately. */
   const msgs: LoopMsg[] = [{ role: "system", content: system }, ...turns];
 
   /*

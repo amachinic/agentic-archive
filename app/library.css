@@ -3063,8 +3063,37 @@ body.chat-resizing { cursor: col-resize; user-select: none; }
 .docs__body a { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
 .docs__body a:hover { text-decoration-color: currentColor; }
 .docs ul, .docs ol { list-style: none; margin: 0; padding: 0; }
-.docs__lenses li { display: grid; grid-template-columns: 22px 116px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--border); }
-.docs__lenses .agentcard__auto { margin: 0; }
+.docs__toc a.sub { padding-left: 22px; }
+.docs__skill { scroll-margin-top: var(--space-3); padding: 18px 0 40px; border-top: 1px solid var(--border); }
+.docs__skill:last-child { padding-bottom: 0; }
+.docs__skill header { display: grid; grid-template-columns: 22px auto minmax(0, 1fr) auto; align-items: center; gap: 14px; margin-bottom: 16px; }
+.docs__skill h4 { margin: 0; font-size: var(--font-body-md); font-weight: 400; color: var(--text-primary); white-space: nowrap; }
+/* a demo (components/DocsDemo.tsx): pick one, watch it, or step through it */
+[data-theme="dark"] .docs .on-light, html:not([data-theme="dark"]) .docs .on-dark { display: none; }
+.demo__bar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.demo__picks { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.demo__play { flex: none; height: 26px; padding: 0 10px; border: 0; border-radius: 99px; background: transparent; font: inherit; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+.demo__play:hover { color: var(--text-primary); background: var(--cta-wash); }
+.demo__stage { position: relative; aspect-ratio: 1600 / 1003; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.demo__shot { position: absolute; inset: 0; opacity: 0; transition: opacity 260ms var(--motion-ease); }
+.demo__shot.is-on { opacity: 1; z-index: 1; }
+.demo__shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--look, 100%) top; }
+.demo__one { font-size: 13px; line-height: 26px; color: var(--text-primary); }
+.docs .demo__steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; margin-top: 12px; }
+.demo__steps button { position: relative; display: block; width: 100%; padding: 0 0 0 17px; border: 0; background: none; font: inherit; font-size: 13px; line-height: 1.45; text-align: left; vertical-align: top; color: var(--text-muted); cursor: pointer; }
+.demo__steps li { display: flex; align-items: flex-start; }
+.demo__steps button::before { content: ""; position: absolute; left: 0; top: 6px; width: 7px; height: 7px; background: var(--border-strong); }
+.demo__steps button:is(.is-on, :hover, :focus-visible) { color: var(--text-primary); }
+.demo__steps button.is-on::before { background: var(--processing-accent, #7ebb1c); }
+.docs .demo__note { margin: 10px 0 0; font-size: 12px; color: var(--text-muted); }
+.docs__pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 26px 18px; }
+.docs__body .docs__pages a { display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.45; color: var(--text-secondary); text-decoration: none; }
+.docs__pages b { font-size: var(--font-body-sm); }
+.docs__pic { display: block; aspect-ratio: 1600 / 1003; margin-bottom: 7px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); transition: border-color var(--motion-duration) var(--motion-ease); }
+.docs__pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+.docs__pages a:is(:hover, :focus-visible) .docs__pic { border-color: var(--border-strong); }
+@media (prefers-reduced-motion: reduce) { .demo__shot { transition: none; } }
+.docs__skill .agentcard__auto { margin: 0; }
 .docs__does i { font-style: normal; color: var(--text-muted); }
 /* the steps on one line with a square each, as the chat draws a conversation */
 .docs__steps li { position: relative; display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 14px; padding: 0 0 16px 22px; }
@@ -3090,7 +3119,11 @@ body.chat-resizing { cursor: col-resize; user-select: none; }
   .docs__toc { display: none; }
   .docs__body .docs__up { display: inline-flex; }
   .docs__body { gap: 44px; }
-  .docs__lenses li { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .docs__skill header { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .docs__skill .docs__does { margin-top: 0; }
+  /* the chat's side of the picture, large enough to read */
+  .demo__stage { aspect-ratio: 4 / 5; }
+  .docs .demo__steps { grid-auto-flow: row; gap: 10px; }
   .docs__does { grid-column: 2 / -1; grid-row: 2; margin-top: -8px; }
   .docs__steps li { display: block; }
   .docs__steps b { display: block; }

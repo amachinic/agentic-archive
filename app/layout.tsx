@@ -8,7 +8,7 @@ import { IS_HOSTED_READ_ONLY } from "@/lib/runtime";
 
 export const metadata: Metadata = {
   title: "Agentic Archive",
-  description: "A multi-agentic dashboard for art direction, visual search, image sorting, curation, and archiving.",
+  description: "An agentic dashboard for art direction, visual search, image sorting, curation, and archiving.",
 };
 
 // Every route reads the library live; nothing here is static.

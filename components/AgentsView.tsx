@@ -1,12 +1,12 @@
 "use client";
 
 /*
-  One agent, four lenses. Atlas is the only mind; the archetypes below are
-  capability namespaces it reasons through — the Archivist names things, the
+  One agent, four skills. Atlas is the only agent; a skill is a group of its
+  tools with one job and one limit, never a second agent — the Archivist names things, the
   Curator decides what belongs together, the Historian searches beyond the
   archive, the Media Manager files and ships. Hand-off between them is shared
   data (vocabulary, palettes, fingerprints), never messages you can't see.
-  Autonomy is a SETTING per archetype.
+  Autonomy is a SETTING per skill.
 */
 
 import { useEffect, useState } from "react";
@@ -54,9 +54,9 @@ const ARCHETYPES: Archetype[] = [
 ];
 
 const GUIDELINES: [string, string][] = [
-  ["One brain, four lenses", "There is exactly one agent. The archetypes are capability namespaces Atlas reasons through, not separate minds: nothing has to be explained twice and no archetype can disagree with another."],
-  ["Hand-off is shared data", "Archetypes coordinate through the same vocabulary, palettes and fingerprints, never through messages you can't see. The Curator sorts with the Archivist's keys; the Media Manager files what the Curator built; what the Historian brings home is catalogued by the same vocabulary as everything else."],
-  ["Autonomy is a setting", "Every archetype holds one of three levels. ACTS may change what you see (the field, an arrangement) but never the library. PROPOSES may only stage changes for your accept. READ-ONLY may only look: the Historian searches the outside sources and shows candidates, and cannot write at all."],
+  ["One agent, four skills", "There is exactly one agent. A skill is a group of its tools with one job and one limit, not a second agent: nothing has to be explained twice, and nothing is handed over behind your back."],
+  ["Hand-off is shared data", "Skills share the same vocabulary, palettes and fingerprints, never through messages you can't see. The Curator sorts with the Archivist's keys; the Media Manager files what the Curator built; what the Historian brings home is catalogued by the same vocabulary as everything else."],
+  ["Autonomy is a setting", "Every skill holds one of three levels. ACTS may change what you see (the field, an arrangement) but never the library. PROPOSES may only stage changes for your accept. READ-ONLY may only look: the Historian searches the outside sources and shows candidates, and cannot write at all."],
   ["The library is written once", "Exactly one door writes agent intentions into the library: an accepted proposal. Atlas never creates, files, merges or deletes directly: you accept, or nothing happens."],
   ["Local first", "Fingerprints, keyterms, palettes and similarity are free. Atlas reasons against local tools by default and spends model tokens only where language or vision genuinely helps. Outside sources are reached read-only through Connections, and what they hold enters the library only through the accept door."],
   ["Everything is visible", "Four doors (conversation, CTAs, “/” commands, contextual triggers) route into the same actions. Every tool call renders in the thread as it happens, and /history keeps the session’s record."],
@@ -90,9 +90,9 @@ export default function AgentsView() {
           <span className="agentcard__auto is-proposes">proposes</span>
         </div>
         <p className="agentcard__desc">
-          One agent with four lenses. Atlas plans in the Network conversation, works the
+          One agent with four skills. Atlas plans in the Network conversation, works the
           library&apos;s own local tools first, and stages every write as a proposal you accept
-          or reject. The archetypes below are its capability namespaces, not separate minds.
+          or reject. Each skill below is a group of its tools. Switch one off and Atlas loses them.
         </p>
         <div className="agents__doors">
           <span className="agents__door">conversation</span>

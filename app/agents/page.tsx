@@ -9,10 +9,10 @@ export default function AgentsPage() {
       <header className="topbar">
         <div className="topbar__lede">
           <h1 className="topbar__title">Agents</h1>
-          <span className="pill pill--static">one agent · four archetypes</span>
+          <span className="pill pill--static">one agent · four skills</span>
         </div>
         <div className="topbar__spacer" />
-        <span className="mono-xs">agents want · you decide · one door writes</span>
+        <span className="mono-xs">Atlas proposes · you decide · one door writes</span>
       </header>
       <div className="work">
         <main className="pane" tabIndex={-1} style={{ overflowY: "auto" }}>

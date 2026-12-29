@@ -4470,7 +4470,7 @@ export default function GraphView({
                           <>
                             <Sweep className="agent-home__say" fresh={boot === 1} text={readOnly
                               ? "Hi, I’m Atlas. I can search this archive, filter it by keyterm, sort what is showing, and search through the connected museums, Are.na and more."
-                              : "Hi, I’m Atlas. One agent, four lenses: I find and filter the archive, sort what is showing, search through the connected museums, Are.na and more, and save what is worth keeping."} />
+                              : "Hi, I’m Atlas. One agent, four skills: I find and filter the archive, sort what is showing, search through the connected museums, Are.na and more, and save what is worth keeping."} />
                             {/* the one instruction, on its own line so it stands a little apart */}
                             <Sweep className="agent-home__say agent-home__cmd" fresh={boot === 1} text="Type “/” to see every command." />
                           </>

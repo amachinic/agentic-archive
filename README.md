@@ -4,9 +4,9 @@
 
 # Agentic Archive
 
-A multi-agentic dashboard for turning loose image folders into an art-direction-ready visual archive.
+An agentic dashboard for turning loose image folders into an art-direction-ready visual archive.
 
-Agentic Archive helps designers, art directors, photographers, and visual researchers find, compare, sort, collect, and archive reference imagery. **Atlas**, its orchestrating agent, works through four specialized archetypes while the Network, Gallery, Analyze studio, and collection tools remain directly usable by hand.
+Agentic Archive helps designers, art directors, photographers, and visual researchers find, compare, sort, collect, and archive reference imagery. **Atlas**, its agent, works through four skills while the Network, Gallery, Analyze studio, and collection tools remain directly usable by hand.
 
 > Agentic Archive is the workspace. Atlas is the agent inside it.
 
@@ -22,13 +22,13 @@ Agentic Archive helps designers, art directors, photographers, and visual resear
 - **Archiving:** deduplicate managed copies, organize nested collections, and export selected sets as real files.
 - **Image analysis:** generate structured briefs covering material, lighting, technique, composition, color, context, critique, and differentiation.
 
-## One agent, four archetypes
+## One agent, four skills
 
-Atlas is one continuous agent with four capability lenses. They share the same vocabulary, palettes, fingerprints, working set, and visible activity history.
+Atlas is one agent with four skills. A skill is a group of its tools with one job and one limit, not a second agent, and each can be switched off. They share the same vocabulary, palettes, fingerprints, working set, and visible activity history.
 
 ```mermaid
 flowchart LR
-    Human[Human direction] --> Atlas[Atlas orchestrator]
+    Human[Human direction] --> Atlas[Atlas, the agent]
     Atlas --> Archivist[Archivist<br/>names and describes]
     Atlas --> Curator[Curator<br/>finds and arranges]
     Atlas --> Historian[Historian<br/>searches beyond the archive]
@@ -43,7 +43,7 @@ flowchart LR
     Proposal -->|reject| Stop[No write]
 ```
 
-| Archetype | Role | Capabilities | Autonomy |
+| Skill | Role | Capabilities | Autonomy |
 |---|---|---|---|
 | **Archivist** | Names what an image is | controlled keyterms, searchable descriptions, creator attribution, duplicate checks, history | Proposes |
 | **Curator** | Decides what belongs together | find, filter, expand similar, sort the canvas, build working sets and collections | Acts on the canvas |
@@ -104,8 +104,8 @@ Continue with image-aware conversation, or stage two images as a diptych for str
 
 Atlas follows six visible rules in the dashboard:
 
-1. **One brain, four lenses.** Archetypes are capability namespaces, not competing personalities.
-2. **Hand-off is shared data.** Every archetype works from the same vocabulary, palettes, fingerprints, and current field.
+1. **One agent, four skills.** A skill is a group of tools, not a second agent.
+2. **Hand-off is shared data.** Every skill works from the same vocabulary, palettes, fingerprints, and current field.
 3. **Autonomy is explicit.** `ACTS` may change the canvas; `PROPOSES` may only stage a library change.
 4. **Agent writes have one door.** A staged folder proposal becomes persistent only after acceptance.
 5. **Local tools first.** Fingerprints, palettes, OCR, similarity, sorting, and collection operations run locally.
@@ -117,10 +117,10 @@ Atlas lives in one panel docked to the Network stage, full height from the first
 
 ### The panel
 
-- **An opener that stays.** Atlas says hello and names its four lenses in a sentence; that line is the first turn of every conversation, not a splash screen that gets wiped.
+- **An opener that stays.** Atlas says hello and names its four skills in a sentence; that line is the first turn of every conversation, not a splash screen that gets wiped.
 - **Quick asks above the field.** Find something, sort the canvas, save a folder, tag new images, other skills: one row of presets above the composer, scrolling sideways with fading edges, there on every turn.
-- **`/` for everything.** Type `/` in the composer and every command is listed with the archetype that owns it; `/ledger` shows the session's own activity beside the archive's recent history.
-- **Turns you can read.** Each reply is nested under a turn head that says which lens is working and on what, with every tool call rendered as a row: what was searched, how many came back, how many are keepable.
+- **`/` for everything.** Type `/` in the composer and every command is listed with the skill it belongs to; `/ledger` shows the session's own activity beside the archive's recent history.
+- **Turns you can read.** Each reply is nested under a turn head that says which skill is working and on what, with every tool call rendered as a row: what was searched, how many came back, how many are keepable.
 
 ### Conversations
 

@@ -2,6 +2,7 @@ import "../../library.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import ArchetypePix, { type PixMode } from "@/components/ArchetypePix";
+import DocsDemo, { Shot, type Demo } from "@/components/DocsDemo";
 import { IconArrowLeft } from "@/components/icons";
 import { COMMANDS } from "@/lib/commands";
 import { IS_HOSTED_READ_ONLY, REPO_URL } from "@/lib/runtime";
@@ -17,11 +18,16 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "How Atlas works" };
 
 const SECTIONS = [
-  ["lenses", "The four lenses"], ["request", "How a request runs"], ["tasks", "What you can ask"],
+  ["skills", "The four skills"], ["curator", "Curator", "sub"], ["historian", "Historian", "sub"],
+  ["archivist", "Archivist", "sub"], ["media-manager", "Media Manager", "sub"],
+  ["pages", "The pages"], ["request", "How a request runs"], ["tasks", "What you can ask"],
   ["tools", "Tools"], ["commands", "Commands"], ["limits", "Limits"],
 ] as const;
 
-const LENSES: [PixMode, string, string, "acts" | "proposes" | "read-only", string][] = [
+/* One word for these everywhere: SKILLS. Atlas is one agent, one loop and one
+   set of instructions; a skill is a group of its tools that can be switched
+   off. Nothing is handed to a second agent, so they are not subagents. */
+const SKILLS: [PixMode, string, string, "acts" | "proposes" | "read-only", string][] = [
   ["forms", "Curator", "Finds, filters, compares and sorts.", "acts", "Changes what the canvas shows, never the library."],
   ["seek", "Historian", "Searches museums and Are.na.", "read-only", "Shows what it finds and where it came from."],
   ["scan", "Archivist", "Names images with a fixed set of keyterms, and finds duplicates.", "proposes", "Never invents a keyterm."],
@@ -36,6 +42,35 @@ const STEPS: [string, string][] = [
   ["The answer lands", "A short answer, the images found, and next moves that fit them."],
 ];
 
+/* each step's words sit under its picture, public/docs/<id>-<step>-<theme>.webp */
+const DEMOS: Record<string, Demo[]> = {
+  Curator: [
+    { id: "name", label: "Ask for a name", steps: ["Type a name the archive knows.", "Only those images stay on the canvas. No model is used."] },
+    { id: "describe", label: "Describe it", steps: ["Say it in your own words.", "Atlas searches, and says what it is doing.", "Open the card to see each step and what it found."] },
+    { id: "browse", label: "Browse", steps: ["Press “Browse the artists”.", "Type to find one.", "The canvas becomes that artist’s work."] },
+    { id: "similar", label: "Find similar", look: [0, 100], steps: ["Open an image.", "Say “more like this”. The closest matches join it."] },
+    { id: "sort", label: "Sort", steps: ["Ask for an order: colour, light, period or kind.", "The canvas becomes a grid in that order."] },
+  ],
+  Historian: [
+    { id: "museums", label: "Search the museums", look: [100, 42, 100, 42], steps: ["Ask for something outside the archive.", "The finds open beside the canvas, with their source.", "Refine them. Here, only the Met.", "It searches again with that setting."] },
+  ],
+  Archivist: [
+    { id: "keyterms", label: "Read an image", look: [0, 100], steps: ["Open any image for its title, artist, description and palette.", "Say “list the tags” to see the keyterms it filed."] },
+  ],
+  "Media Manager": [
+    { id: "folder", label: "Save a folder", full: true, look: [50, 100, 100], steps: ["Name a folder for what is on the canvas.", "Atlas proposes it. Nothing is saved yet.", "Accept, and it is filed."] },
+  ],
+};
+
+const PAGES: [string, string, string, string][] = [
+  ["network", "/", "Network", "The canvas and the chat. All four skills are used from here."],
+  ["library", "/library", "Library", "Every image and folder, as a grid, a list or a carousel."],
+  ["gallery", "/gallery", "Gallery", "The archive as a wall, for looking rather than asking."],
+  ["analyze", "/analyze", "Analyze", "One image in full: what the Archivist wrote about it."],
+  ["connections", "/agents/connections", "Connections", "The sources the Historian may search. Switch any off."],
+  ["agents", "/agents", "Agents", "Switch Atlas, or any one skill, on or off."],
+];
+
 /* say, get, canvas; true when it needs the full build */
 const TASKS: [string, string, string, boolean?][] = [
   ["“rilke”, “works by Rilke”", "A count, the kinds of work, and thumbnails", "That artist only"],
@@ -47,7 +82,7 @@ const TASKS: [string, string, string, boolean?][] = [
   ["An image, with + or paste", "The closest matches to your image", "The matches"],
   ["“sort by colour”", "Order by colour, light, period or kind", "A grid, top to bottom"],
   ["“list the tags”", "Every keyterm on what is showing", "No change; tap a tag to narrow"],
-  ["“search the Met for chairs”", "Finds beside the canvas, with their licence", "No change"],
+  ["“search the museums for chairs”", "Finds beside the canvas, with their source", "No change"],
   ["“show everything again”", "A fresh start", "Every filter and sort cleared"],
   ["The arrow beside a request", "The chat as it was before it", "Goes back too"],
   ["“save these as a folder”", "A proposal to accept or reject", "No change until you accept", true],
@@ -84,7 +119,7 @@ export default function AgentDocsPage() {
         <main className="pane" tabIndex={-1} style={{ overflowY: "auto" }}>
           <div className="docs">
             <nav className="docs__toc" aria-label="On this page">
-              {SECTIONS.map(([id, t]) => <a key={id} href={"#" + id}>{t}</a>)}
+              {SECTIONS.map(([id, t, sub]) => <a key={id} href={"#" + id} className={sub}>{t}</a>)}
             </nav>
             <div className="docs__body">
               <div className="docs__intro">
@@ -94,16 +129,31 @@ export default function AgentDocsPage() {
                 <p>Atlas is one agent. You talk to it in the Network chat; it searches and arranges the archive, and asks before it saves anything.</p>
               </div>
 
-              <section id="lenses">
-                <h3>The four lenses</h3>
-                <p>Four kinds of work, one agent. Switch any of them off on the <Link href="/agents">Agents</Link> page and Atlas loses those tools.</p>
-                <ul className="docs__lenses">
-                  {LENSES.map(([mode, name, does, auto, rule]) => (
-                    <li key={name}>
+              <section id="skills">
+                <h3>The four skills</h3>
+                <p>A skill is a group of Atlas’s tools with one job and one limit. It is not a second agent. Switch one off on the <Link href="/agents">Agents</Link> page and Atlas loses those tools.</p>
+                {SKILLS.map(([mode, name, does, auto, rule]) => (
+                  <article key={name} id={name.toLowerCase().replace(" ", "-")} className="docs__skill">
+                    <header>
                       <span className="agentcard__pix"><ArchetypePix mode={mode} size={22} /></span>
-                      <b>{name}</b>
+                      <h4>{name}</h4>
                       <span className="docs__does">{does} <i>{rule}</i></span>
                       <span className={"agentcard__auto is-" + auto.replace("read-only", "read")}>{auto}</span>
+                    </header>
+                    <DocsDemo skill={name} demos={DEMOS[name]} fullNote={ro} />
+                  </article>
+                ))}
+              </section>
+
+              <section id="pages">
+                <h3>The pages</h3>
+                <ul className="docs__pages">
+                  {PAGES.map(([pic, href, name, what]) => (
+                    <li key={pic}>
+                      <Link href={href}>
+                        <span className="docs__pic"><Shot name={"page-" + pic} alt="" /></span>
+                        <b>{name}</b><span>{what}</span>
+                      </Link>
                     </li>
                   ))}
                 </ul>
