@@ -16,10 +16,19 @@ sentences all use the same keys.
 | Sort | "sort by colour", `/sort` | how many are showing, the current sort | the four orders, minus the one in use | a grid, top to bottom | |
 | See the tags | "list the tags", `/tags` | the images showing | tag list | nothing; tap a tag to narrow | |
 | Start over | "show everything again", "reset" | | | clears filters, search, sort and results | find, artists, filter, sort |
-| Go back | undo under the last reply | the state before that exchange | | canvas **and** filters return | |
+| Go back | the arrow on any request, or in the composer | the canvas as it stood before that request | **timeline** | canvas **and** filters return; the words go back in the box | "Bring back" |
+| Match an image | +, paste or drop, with or without words | the image, any keyterm said with it | image chip, then thumbnails | the closest: by look in the full build, by colour on the public copy | similar, sort |
+| Stop | the square, or Escape | | | nothing more lands | |
 | A description | "lonely figures at night" | the images showing, the filters, the open image | agent, task card, then thumbnails | what it found | from the set; "show all N, without the filters" if filters hid some; "search the whole library" if a filter left nothing |
 | Outside sources | "search the Met for …" | connected sources | light table, refine block | nothing | refine, pull more |
 | File, tag, clean up | `/save`, `/tag`, duplicates | the images showing | proposal card, accept or reject | nothing until you accept | not offered on the read-only copy |
+
+## How a turn reads
+
+Your request, pinned. One line for the work: what it is doing now, then what came of it. It
+opens onto every step, with what went in and what came out; an amber dot marks a step that
+found nothing. Then the answer, first line first, a point for each further fact
+(`components/ChatTimeline.tsx`).
 
 ## Rules
 

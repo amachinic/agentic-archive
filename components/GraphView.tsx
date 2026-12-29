@@ -17,7 +17,7 @@
 */
 
 import { REPO_URL } from "@/lib/runtime";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { TAXONOMY } from "@/lib/taxonomy";
 import { useRouter, useSearchParams } from "next/navigation";
 import Inspector from "./Inspector";
@@ -25,10 +25,10 @@ import { useDialogs } from "./DialogProvider";
 import { write } from "@/lib/write";
 import GlyphLoader from "./GlyphLoader";
 import Select from "./Select";
-import { IconGitHub, IconX, IconPlus, IconCheck, IconCaret, IconChevronDown, IconArrowLeft, IconTag, IconSearch, IconSave, IconSort, IconClock, IconDrive, IconPalette, IconRefresh, IconFolder, IconSparkle, IconUndo, IconCopy, IconTrash, IconAgent } from "./icons";
+import { IconWaterfall, IconGitHub, IconX, IconPlus, IconCheck, IconCaret, IconChevronDown, IconArrowLeft, IconTag, IconSearch, IconSave, IconSort, IconClock, IconDrive, IconPalette, IconRefresh, IconFolder, IconSparkle, IconUndo, IconCopy, IconTrash, IconAgent } from "./icons";
 import { loadConvos, saveConvos, newConvoId, type Convo } from "@/lib/conversations";
 import ThemeToggle from "./ThemeToggle";
-import ToolCheck from "./ToolCheck";
+import { Ask, ImageChip, Step, ToolStep, WorkLine, points, clock, nearestByColour, readImage, type Attached } from "./ChatTimeline";
 import TagList from "./TagList";
 import KeytermPicker, { type PickItem, type PickScope } from "./KeytermPicker";
 import WorksStrip from "./WorksStrip";
@@ -84,13 +84,18 @@ type ThreadItem =
      ids null is the whole library. */
   | { type: "msg"; role: "user" | "assistant"; content: string; tags?: { ids: number[] | null };
       /* works: what the answer found, as a row of thumbnails under it */
-      works?: number[] }
+      works?: number[];
+      /* on a request: when it was asked, the images sent with it, and how
+         the canvas stood before it, which is what going back restores */
+      at?: number; files?: Attached[]; before?: CanvasState }
   /* the picker for one category (components/KeytermPicker.tsx). The lists
      are read live from the field, so only where it opened is kept. */
   | { type: "pick"; kind: string; scope: PickScope; query?: string; picked: string | null }
   /* at / end: when the step started and finished (ms), for the task card's
      timings; absent on conversations saved before they were kept */
-  | { type: "tool"; tool: string; detail: string; result: string; status: "running" | "done"; at?: number; end?: number }
+  | { type: "tool"; tool: string; detail: string; result: string; status: "running" | "done"; at?: number; end?: number;
+      /* it found nothing */
+      miss?: boolean }
   /* the turn's head: ATLAS at work on one turn. It and the tool rows after
      it draw as ONE task card (treatment C, turns sandbox): a line saying
      what is happening now, opening onto every step. plan is the tools the
@@ -129,6 +134,7 @@ type Candidate = {
   licence: string | null; keepable: boolean;
 };
 
+type CanvasState = { promptIds: number[] | null; fieldSort: FieldSortMode | null; filterTags: string[]; search: string };
 type CtaOpt = { key: string; label: string; sub?: string };
 type LedgerRow = { t: string; who: string; what: string };
 type Action = { kind: "cta"; key: string; label: string } | { kind: "prompt"; text: string };
@@ -169,7 +175,7 @@ function describeEvent(e: { at: number; agent: string; action: string; title: st
   }
   return { t, who: e.agent, what };
 }
-type Step = {
+type Exchange = {
   thread: ThreadItem[];
   promptIds: number[] | null;
   fieldSort: FieldSortMode | null;
@@ -708,130 +714,9 @@ function RefineBlock({ item, busy, platforms, onGo }: {
   );
 }
 
-/* ---- a turn's work: the task card ----
-   Treatment C from the turns sandbox. A turn's work is ONE outlined card
-   under one ATLAS, where it used to be a head narrating over a boxed row
-   per step, the head flipping to "replied", and a second ATLAS on the reply.
-   Closed, the card's line always says what is happening now: the lens at
-   work, its task, how far through the plan, and a hairline of progress
-   along its foot. Done, the same line is the turn's receipt: who worked, how
-   many steps, how long. The chevron opens every step on one rail: done with
-   its result, running with its lens's ident, still to come. Before the
-   agent has answered there are no steps to show yet, so the turn is one
-   thinking line. A run of rows with no head (the shortcut flows) is a card
-   too, without a plan. */
 type HeadItem = Extract<ThreadItem, { type: "head" }>;
 type ToolItem = Extract<ThreadItem, { type: "tool" }>;
 const took = (a?: number, b?: number) => (a && b && b >= a ? ((b - a) / 1000).toFixed(1) + "s" : null);
-/* a check that resolved this long ago is drawn resolved, not resolving */
-const SETTLED_AFTER = 1500;
-const settledAt = (end?: number) => !!end && Date.now() - end > SETTLED_AFTER;
-
-function TaskTurn({ head, tools }: { head: HeadItem | null; tools: ToolItem[] }) {
-  const [open, setOpen] = useState(false);
-  const stepsId = useId();
-  const plan = head?.plan ?? [];
-  const total = Math.max(plan.length, tools.length);
-  const running = tools.find((t) => t.status === "running");
-  const done = tools.filter((t) => t.status === "done").length;
-  const live = head ? head.status === "running" : !!running;
-
-  if (!total) {
-    if (!live) return null;
-    return (
-      <div className="agent-turn">
-        <span className="mono-xs">atlas</span>
-        <p className="agent-think"><GlyphLoader size={15} working /><span className="agent-shim">{head?.what ?? "working"}…</span></p>
-      </div>
-    );
-  }
-
-  /* what the line is on: the running step, or in the breath between two
-     steps the one about to start; "writing the reply" only once every
-     planned step is done */
-  const cur = running?.tool ?? (live && done < plan.length ? plan[done] : undefined);
-  const rm = cur ? TOOL_META[cur] : undefined;
-  const last = tools[tools.length - 1];
-  const stalled = !!head && head.status === "done" && head.what === "stalled";
-  const pct = live ? Math.min(1, (done + (running ? 0.5 : 0)) / total) : 1;
-  const whos = [...new Set(tools.map((t) => TOOL_META[t.tool]?.who ?? "atlas"))];
-  const spent = head ? took(head.at, head.end) : took(tools[0]?.at, last?.end);
-  const rows = live ? total : tools.length;
-
-  return (
-    <div className="agent-turn">
-      <span className="mono-xs">atlas</span>
-      <div className={"agent-task" + (open ? " is-open" : "") + (live ? "" : " is-done")}>
-        <button
-          type="button"
-          className="agent-task__head"
-          aria-expanded={open}
-          aria-controls={open ? stepsId : undefined}
-          onClick={() => setOpen((o) => !o)}
-        >
-          {live ? (
-            <>
-              {cur ? <ToolCheck running mode={rm?.mode} size={13} /> : <GlyphLoader size={13} working />}
-              <span className="agent-task__who">{rm?.who ?? "atlas"}</span>
-              <span className="agent-task__txt">
-                <span className="agent-shim">
-                  {cur ? (rm?.task ?? cur) : done ? "writing the reply" : (head?.what ?? "working")}…
-                </span>
-              </span>
-              {plan.length > 0 && <span className="agent-task__n">{Math.min(done + (cur ? 1 : 0), total)}/{total}</span>}
-            </>
-          ) : (
-            <>
-              {stalled
-                ? <ToolCheck running={false} rest settled size={13} />
-                : <ToolCheck running={false} mode={last ? TOOL_META[last.tool]?.mode : undefined} settled={settledAt(head?.end ?? last?.end)} size={13} />}
-              <span className="agent-task__who">{whos.join(" · ")}</span>
-              <span className="agent-task__txt">
-                {stalled ? "stalled" : tools.length === 1 ? (TOOL_META[tools[0].tool]?.done ?? tools[0].tool) : tools.length + " steps"}
-              </span>
-              {spent && <span className="agent-task__n">{spent}</span>}
-            </>
-          )}
-          <span className="agent-task__chev"><IconChevronDown width={12} height={12} /></span>
-        </button>
-        {open && (
-          <ol className="agent-task__steps" id={stepsId}>
-            {Array.from({ length: rows }, (_, k) => {
-              const t = tools[k];
-              const name = t ? t.tool : plan[k];
-              const m = TOOL_META[name];
-              const st = !t ? "todo" : t.status === "running" ? "run" : "done";
-              const time = t ? took(t.at, t.end) : null;
-              return (
-                <li
-                  key={k}
-                  className={"agent-step is-" + st}
-                  title={t ? t.tool + (t.detail ? "(" + t.detail + ")" : "()") : undefined}
-                >
-                  <span className="agent-step__node">
-                    {st === "todo"
-                      ? <ToolCheck running={false} rest settled size={13} />
-                      : <ToolCheck running={st === "run"} mode={m?.mode} settled={settledAt(t?.end)} size={13} />}
-                  </span>
-                  <span className="agent-step__body">
-                    <span className="agent-step__t">
-                      {st === "done" ? (m?.done ?? name) : st === "run" ? (m?.task ?? name) + "…" : (m?.task ?? name)}
-                    </span>
-                    <span className="agent-step__m">
-                      {m?.who ?? "atlas"}{st === "run" ? " · working" : st === "done" && time ? " · " + time : ""}
-                    </span>
-                  </span>
-                  {st === "done" && t?.result && <span className="agent-step__r">{t.result}</span>}
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        {plan.length > 0 && <span className="agent-task__bar" style={{ width: (pct * 100).toFixed(1) + "%" }} />}
-      </div>
-    </div>
-  );
-}
 
 /* ---- the offer strip ----
    One row of quick asks above the composer. It scrolls sideways — by wheel,
@@ -1006,7 +891,6 @@ export default function GraphView({
   /* a category with hundreds of terms (artist is 200+) needs a way in */
   const [termQ, setTermQ] = useState("");
   const TERM_SEARCH_AT = 12;
-  const [simBusy, setSimBusy] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false); // mobile: the search/prompt bottom drawer
   const [filterSheetOpen, setFilterSheetOpen] = useState(false); // mobile: the filter drawer
   const [openFilterSec, setOpenFilterSec] = useState<string | null>(null); // one drawer section at a time
@@ -1224,7 +1108,7 @@ export default function GraphView({
   }, [panelIn, revealed]);
   /* every step is reversible: a snapshot of the conversation before it, plus
      the action that produced it, so Back rewinds and Retry runs it again */
-  const stepsRef = useRef<Step[]>([]);
+  const stepsRef = useRef<Exchange[]>([]);
   const [steps, setSteps] = useState(0);
   const [copied, setCopied] = useState<number | null>(null);
   const ledger = useRef<{ t: string; who: string; what: string }[]>([]);
@@ -1385,50 +1269,40 @@ export default function GraphView({
       : thread.some((m) => m.type === "timeline") ? "Ledger"
       : thread.find((m): m is Extract<ThreadItem, { type: "msg" }> => m.type === "msg")?.content.slice(0, 48) ?? null);
 
-  /* How the thread draws as turns. A head and the tool rows after it are
-     ONE task card, keyed at the head; a run of rows with no head is one
-     card keyed at its first row; every other row of a card draws nothing
-     on its own. And ATLAS is named once per turn: a reply that follows its
-     card, or Atlas's own earlier words, goes unlabelled until the
-     conversation returns to the user — their message, or a choice put to
-     them. */
-  const turnView = useMemo(() => {
-    const groups = new Map<number, { head: number | null; tools: number[] }>();
-    let cur: { head: number | null; tools: number[] } | null = null;
-    for (let i = 0; i < thread.length; i++) {
-      const x = thread[i];
-      if (x.type === "head") { cur = { head: i, tools: [] }; groups.set(i, cur); continue; }
-      if (x.type === "tool") {
-        if (cur) cur.tools.push(i);
-        else { cur = { head: null, tools: [i] }; groups.set(i, cur); }
-        continue;
+  /* The thread as turns: a request, and everything that followed it. The
+     request is where a turn starts and where going back lands. */
+  const turns = useMemo(() => {
+    const out: { ask: number | null; items: number[] }[] = [];
+    thread.forEach((x, i) => {
+      if (x.type === "msg" && x.role === "user") out.push({ ask: i, items: [] });
+      else {
+        if (!out.length) out.push({ ask: null, items: [] });
+        out[out.length - 1].items.push(i);
       }
-      cur = null;
-    }
-    const quiet = new Set<number>();
-    let named = false;
-    for (let i = 0; i < thread.length; i++) {
-      const x = thread[i];
-      const g = groups.get(i);
-      if (g) {
-        /* the same test TaskTurn makes before drawing nothing */
-        const h = g.head === null ? null : thread[g.head];
-        if (g.tools.length > 0 || (h?.type === "head" && (h.status === "running" || !!h.plan?.length))) named = true;
-        continue;
-      }
-      if (x.type === "msg") {
-        if (x.role === "user") named = false;
-        else { if (named) quiet.add(i); named = true; }
-        continue;
-      }
-      if (x.type === "ctas" || x.type === "refine" || x.type === "skills" || x.type === "timeline") named = false;
-    }
-    return { groups, quiet };
+    });
+    return out;
   }, [thread]);
+  /* earlier turns whose steps were opened again, by where they start */
+  const [openTurns, setOpenTurns] = useState<Set<number>>(new Set());
   /* a live set of suggestions ends the thread: the offers above the
      composer step aside, so only one set of next moves shows at a time */
   const lastItem = thread[thread.length - 1];
   const suggesting = !!lastItem && (lastItem.type === "ctas" || lastItem.type === "pick") && !lastItem.picked;
+  const toolRunning = thread.some((x) => x.type === "tool" && x.status === "running");
+  /* the composer: an image waiting to go, a menu standing over it, and the
+     turn that is running, so it can be stopped */
+  const [attached, setAttached] = useState<Attached | null>(null);
+  const filesRef = useRef(new Map<string, File>());
+  const [ciMenu, setCiMenu] = useState<"back" | "scope" | null>(null);
+  const [aside, setAside] = useState<{ n: number; thread: ThreadItem[]; canvas: CanvasState; steps: Exchange[] } | null>(null);
+  const runRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!ciMenu) return;
+    const away = (e: PointerEvent) => { if (!(e.target as Element).closest?.(".ct-menu, .graph-ci__foot")) setCiMenu(null); };
+    window.addEventListener("pointerdown", away);
+    return () => window.removeEventListener("pointerdown", away);
+  }, [ciMenu]);
   const headRunning = thread.some((x) => x.type === "head" && x.status === "running");
 
   /* ---- History: the panel's memory ----
@@ -1500,12 +1374,14 @@ export default function GraphView({
     const c = convos.find((x) => x.id === id);
     setHistOpen(false);
     if (!c || id === currentId) return;
+    if (promptBusy) stopPrompt(false);
     /* the drawer takes 360ms to leave; the chat arrives as it goes, so the
        sliver at the right does not flick to the new one before the old one
        is out of the way */
     setTimeout(() => {
       setCurrentId(id);
       setThread(c.thread.map(restoreItem));
+      setAside(null); setAttached(null); setCiMenu(null); setOpenTurns(new Set());
       setPromptIds(c.promptIds);
       setFieldSort((c.fieldSort as FieldSortMode | null) ?? null);
       setFilterTags(c.filterTags ?? []);
@@ -2204,7 +2080,8 @@ export default function GraphView({
 
   const fmtDetail = (tool: string, args: Record<string, unknown>): string => {
     if (tool === "search_library") return "“" + String(args.query ?? "") + "”";
-    if (tool === "filter_by_terms") return (Array.isArray(args.terms) ? args.terms.join(", ") : "");
+    if (tool === "filter_by_terms") return (Array.isArray(args.terms) ? args.terms.join(args.match === "any" ? " or " : " and ") : "");
+    if (tool === "open_picker") return String(args.kind ?? "");
     if (tool === "propose_folder") return "“" + String(args.name ?? "") + "”";
     if (tool === "sort_field") return String(args.by ?? "");
     if (tool === "search_outside") {
@@ -2214,27 +2091,28 @@ export default function GraphView({
     }
     return "";
   };
-  const fmtResult = (raw: string): string => {
-    try {
-      const r = JSON.parse(raw);
-      if (r.listed) return Number(r.tags).toLocaleString("en-GB") + " tags · " + Number(r.images).toLocaleString("en-GB") + " images";
-      if (r.staged) return "staged · " + r.count;
-      if (r.sorted) return r.sorted === "off" ? "grid dropped" : "grid re-formed";
-      if (r.shown != null) return "field re-formed · " + r.shown;
-      /* search_outside: found/keepable, checked before the generic count.
-         total_matched is the POPULATION the sources reported — when it
-         exists, the row says both, so a capped preview never reads as
-         everything there is. */
-      if (r.found != null) {
-        const of = typeof r.total_matched === "number" && r.total_matched > r.found
-          ? " of ~" + Number(r.total_matched).toLocaleString("en-GB")
-          : "";
-        return r.found + of + " outside · " + (r.keepable ?? 0) + " keepable";
-      }
-      if (r.count != null) return r.count + " in set";
-      if (r.released) return "field released";
-    } catch { /* opaque */ }
-    return "done";
+  /** what a tool came back with, said; miss when it found nothing */
+  const readResult = (raw: string): { text: string; miss: boolean } => {
+    const f = (n: unknown) => Number(n).toLocaleString("en-GB");
+    const im = (n: unknown) => f(n) + " image" + (Number(n) === 1 ? "" : "s");
+    let r: Record<string, unknown>;
+    try { r = JSON.parse(raw); } catch { return { text: "done", miss: false }; }
+    const unknown = Array.isArray(r.unknown) && r.unknown.length ? "; " + r.unknown.map((u) => "“" + u + "”").join(", ") + (r.unknown.length === 1 ? " is not a keyterm" : " are not keyterms") : "";
+    if (r.listed) return { text: f(r.tags) + " tags on " + im(r.images), miss: false };
+    if (r.opened != null) return { text: r.opened ? f(r.choices) + " to choose from" : "nothing filed there", miss: !r.opened };
+    if (r.staged != null) return { text: r.staged ? im(r.count) + ", waiting for you" : "nothing to file", miss: !r.staged };
+    if (r.sorted) return { text: r.sorted === "off" ? "back in its own order" : "in order", miss: false };
+    if (r.shown != null) return { text: im(r.shown), miss: Number(r.shown) === 0 };
+    /* search_outside: total_matched is the population the sources reported,
+       so a capped preview never reads as everything there is */
+    if (r.found != null) {
+      const of = typeof r.total_matched === "number" && r.total_matched > Number(r.found) ? " of about " + f(r.total_matched) : "";
+      return { text: f(r.found) + of + ", " + f(r.keepable ?? 0) + " free to keep", miss: Number(r.found) === 0 };
+    }
+    if (r.matched === 0) return { text: "none carry them all" + unknown, miss: true };
+    if (r.count != null) return { text: im(r.count) + (Number(r.added) > 0 ? ", " + f(r.added) + " new" : "") + unknown, miss: Number(r.count) === 0 };
+    if (r.released) return { text: "everything", miss: false };
+    return { text: "done", miss: false };
   };
 
   /* The turn's head: ATLAS appears in the thread and narrates; whatever
@@ -2283,17 +2161,18 @@ export default function GraphView({
   /* a tool row lives on screen: it appears RUNNING with the lens's ident
      working, holds ~2s so the work is visible, then resolves into the pixel
      check. The head narrates whatever the row is doing. */
-  async function playToolRow(tool: string, detail: string, result: string, holdMs = 2000) {
+  async function playToolRow(tool: string, detail: string, result: string, found: { miss?: boolean } = {}, holdMs = 450) {
     const meta = TOOL_META[tool];
     if (meta) retitleHead(meta.task);
     let index = -1;
+    const at = Date.now();
     setThread((it) => {
       index = it.length;
-      return [...it, { type: "tool", tool, detail, result, status: "running", at: Date.now() }];
+      return [...it, { type: "tool", tool, detail, result, status: "running", at }];
     });
     await new Promise((r) => setTimeout(r, holdMs));
-    setThread((it) => it.map((x, i) => (i === index && x.type === "tool" ? { ...x, status: "done" as const, end: Date.now() } : x)));
-    await new Promise((r) => setTimeout(r, 420)); // the check resolves before the next row
+    setThread((it) => it.map((x, i) => (i === index && x.type === "tool" && x.at === at ? { ...x, ...found, status: "done" as const, end: Date.now() } : x)));
+    await new Promise((r) => setTimeout(r, 120));
   }
 
   function atlasEnabled(): boolean {
@@ -2349,10 +2228,55 @@ export default function GraphView({
     ledger.current.push({ t: String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"), who, what });
   }
   function pushStep(action: Action) {
+    setAside(null); setCiMenu(null);
     stepsRef.current.push({ thread, promptIds, fieldSort, filterTags, search: appliedQ, action });
     setSteps(stepsRef.current.length);
   }
-  function restore(st: Step) {
+  /* ---- going back ----
+     A request carries the canvas as it stood before it, so going back puts
+     both back: the thread ends just before it, its words return to the
+     composer, and what came after is set aside until something new is said. */
+  const hereNow = (): CanvasState => ({ promptIds, fieldSort, filterTags, search: appliedQ });
+  const asked = (content: string, files?: Attached[]): ThreadItem =>
+    ({ type: "msg", role: "user", content, at: Date.now(), before: hereNow(), ...(files ? { files } : {}) });
+  function putCanvas(c: CanvasState) {
+    setPromptIds(c.promptIds); setFieldSort(c.fieldSort); setFilterTags(c.filterTags);
+    setSearchQ(c.search); setAppliedQ(c.search);
+  }
+  function goBack(i: number) {
+    const m = thread[i];
+    if (m?.type !== "msg" || m.role !== "user") return;
+    if (promptBusy) stopPrompt(false);
+    const n = thread.slice(i).filter((x) => x.type === "msg" && x.role === "user").length;
+    setAside({ n, thread: thread.map(restoreItem), canvas: hereNow(), steps: stepsRef.current });
+    if (i === 0) skipBootRef.current = true;
+    /* the choices that stood there are live again */
+    setThread(thread.slice(0, i).map((x, k) => (k === i - 1 && (x.type === "ctas" || x.type === "pick") ? { ...x, picked: null } : x)));
+    if (m.before) putCanvas(m.before);
+    stepsRef.current = stepsRef.current.slice(0, Math.max(0, stepsRef.current.length - n));
+    setSteps(stepsRef.current.length);
+    setDraft(m.content); setAttached(m.files?.[0] ?? null); setCiMenu(null);
+    logLedger("you", "went back to before “" + m.content + "”");
+    composerRef.current?.focus();
+  }
+  function bringBack() {
+    if (!aside) return;
+    setThread(aside.thread); putCanvas(aside.canvas);
+    stepsRef.current = aside.steps; setSteps(aside.steps.length);
+    setAside(null); setDraft(""); setAttached(null);
+  }
+  /** stop the turn that is running: what it had done stays, nothing more lands */
+  function stopPrompt(say = true) {
+    runRef.current++;
+    abortRef.current?.abort();
+    setPromptBusy(false);
+    setThread((it) => [
+      ...it.filter((x) => !(x.type === "tool" && x.status === "running"))
+        .map((x) => (x.type === "head" && x.status === "running" ? { ...x, status: "done" as const, what: "stopped", end: Date.now() } : x)),
+      ...(say ? [{ type: "msg" as const, role: "assistant" as const, content: "Stopped." }] : []),
+    ]);
+  }
+  function restore(st: Exchange) {
     setThread(st.thread);
     setPromptIds(st.promptIds);
     setFieldSort(st.fieldSort);
@@ -2481,8 +2405,12 @@ export default function GraphView({
       + (others.length ? ", within " + others.map((x) => "“" + x + "”").join(" and ") : "") + "."
       + (kindsOfWork.length > 1 && kindOf(term) !== "work" ? " " + kindsOfWork.map((x) => x.name + " " + x.count).join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "");
   }
-  const pushWorks = (content: string, nodes: RawNode[]) =>
-    setThread((t) => [...t, { type: "msg", role: "assistant", content, works: nodes.map((n) => n.id) }]);
+  /** a step done here, with no model: what it was given, what it found, and
+      the sentence that says so */
+  const pushWorks = (content: string, nodes: RawNode[], tool: string, detail: string) =>
+    setThread((t) => [...t,
+      { type: "tool", tool, detail, result: nodes.length + " image" + (nodes.length === 1 ? "" : "s"), status: "done", miss: !nodes.length },
+      { type: "msg", role: "assistant", content, works: nodes.map((n) => n.id) }]);
 
   /* the quick asks follow what is in hand: the open image first, then a way
      back out when something narrows the field */
@@ -2522,7 +2450,7 @@ export default function GraphView({
     if (key.startsWith("whole:")) { retireCtas(); void sendPrompt(key.slice(6), true); return; }
     if (key.startsWith("outside:")) { retireCtas(); void sendPrompt("Search the museums for " + key.slice(8)); return; }
     pushStep({ kind: "cta", key, label });
-    setThread((t) => [...t, { type: "msg", role: "user", content: label }]);
+    setThread((t) => [...t, asked(label)]);
     retireCtas();
     if (!atlasEnabled()) { pushAtlas("Atlas is switched off. Turn it on under Agents in the sidebar and I can act again."); return; }
 
@@ -2580,7 +2508,7 @@ export default function GraphView({
     }
     if (key === "sort-colour" || key === "sort-light" || key === "sort-period" || key === "sort-kind") {
       const mode = key.slice(5) as FieldSortMode;
-      await playToolRow("sort_field", mode, "field re-formed");
+      await playToolRow("sort_field", "by " + mode, poolSize + " images, in order");
       setFieldSort(mode);
       logLedger("curator", "sorted the field by " + mode);
       pushAtlas(mode === "colour"
@@ -2803,7 +2731,7 @@ export default function GraphView({
       if (!within) { setPromptIds(null); setSearchQ(""); setAppliedQ(""); }
       lastQueryRef.current = term;
       logLedger("curator", "showed “" + term + "” · " + nodes.length + " images");
-      pushWorks(describeSet(nodes, term, others), nodes);
+      pushWorks(describeSet(nodes, term, others), nodes, "filter_by_terms", term + (others.length ? ", within " + others.join(" and ") : ""));
       nextFor(nodes, { term, tags: [...others, term] });
       return;
     }
@@ -2842,7 +2770,7 @@ export default function GraphView({
       pushWorks(looks === nodes.length
         ? nodes.length + " that look" + (nodes.length === 1 ? "s" : "") + " like " + what + ", closest first."
         : looks ? nodes.length + " like " + what + ": " + looks + " by eye, the rest by the keyterms they share."
-        : nodes.length + " like " + what + ", by the keyterms they share.", nodes);
+        : nodes.length + " like " + what + ", by the keyterms they share.", nodes, "expand_similar", what);
       nextFor(nodes, { tags: [] });
       return;
     }
@@ -2850,7 +2778,7 @@ export default function GraphView({
     if (key === "lift") {
       const nodes = setFor([], promptIds, "");
       setFilterTags([]); setSearchQ(""); setAppliedQ("");
-      pushWorks("Filters off. " + nodes.length + " images.", nodes);
+      pushWorks("Filters off. " + nodes.length + " images.", nodes, "release_field", "");
       nextFor(nodes, { tags: [] });
       return;
     }
@@ -2935,6 +2863,7 @@ export default function GraphView({
     if (key === "post-release") {
       setPromptIds(null); setFieldSort(null); setFilterTags([]); setSearchQ(""); setAppliedQ("");
       logLedger("curator", "released the field");
+      setThread((t) => [...t, { type: "tool", tool: "release_field", detail: "", result: raw.nodes.length + " images", status: "done" }]);
       pushAtlas("All " + raw.nodes.length + " images are back on the canvas.");
       pushCtas([CTA_META.find, CTA_META.artists, CTA_META.filter, CTA_META.sort]);
       return;
@@ -2963,7 +2892,9 @@ export default function GraphView({
     const tagsNow = whole ? [] : filterTags;
     const qNow = whole ? "" : effectiveQ;
     const text = (override ?? draft).trim();
-    if (!text || promptBusy) return;
+    if (promptBusy) return;
+    if (attached && override === undefined) { void sendImage(text, attached); return; }
+    if (!text) return;
     if (text.startsWith("/")) {
       setDraft("");
       const head = text.toLowerCase().split(/\s/)[0];
@@ -2984,7 +2915,7 @@ export default function GraphView({
     if (whole) { setFilterTags([]); setPromptIds(null); setSearchQ(""); setAppliedQ(""); }
     retireCtas();
     const history = [...historyOf(thread), { role: "user" as const, content: text }];
-    setThread((t) => [...t, { type: "msg", role: "user", content: text }]);
+    setThread((t) => [...t, asked(text)]);
     setDraft("");
     if (!atlasEnabled()) {
       setThread((it) => [...it, { type: "msg", role: "assistant", content: "Atlas is switched off. Turn it on under Agents in the sidebar and I can act again." }]);
@@ -2992,8 +2923,12 @@ export default function GraphView({
     }
     setPromptBusy(true);
     pushHead("sifting the archive");
+    const me = ++runRef.current, live = () => me === runRef.current;
+    const ctl = new AbortController();
+    abortRef.current = ctl;
     try {
       const res = await fetch("/api/agent", {
+        signal: ctl.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -3013,6 +2948,7 @@ export default function GraphView({
         }),
       });
       const d = await res.json();
+      if (!live()) return;
       if (!res.ok) throw new Error(d.error || "the agent failed");
       /* the odometer comes back advanced by whatever this turn pulled */
       if (d.continuation && typeof d.continuation === "object") continuationRef.current = d.continuation;
@@ -3027,7 +2963,9 @@ export default function GraphView({
           setLightTable((prev) => mergeCandidates(prev, d.candidates));
           setLtOpen(true);
         }
-        await playToolRow(t.tool, fmtDetail(t.tool, t.args), fmtResult(t.result));
+        const r = readResult(t.result);
+        await playToolRow(t.tool, fmtDetail(t.tool, t.args), r.text, { miss: r.miss });
+        if (!live()) return;
         logLedger(TOOL_META[t.tool]?.who ?? "curator", t.tool + " " + fmtDetail(t.tool, t.args));
       }
       /* Releasing is the one case where the agent hands back NO ids on
@@ -3113,7 +3051,7 @@ export default function GraphView({
         });
       } else if (!d.proposal) {
         /* nothing found inside a filter is not nothing in the library */
-        const missed = toolLog.some((t) => /^(?:search_library|filter_by_terms)$/.test(t.tool) && /"count":0\b/.test(t.result));
+        const missed = toolLog.some((t) => /^(?:search_library|filter_by_terms)$/.test(t.tool) && /"(?:count|matched)":0\b/.test(t.result));
         pushCtas(narrowedNow && !whole && missed
           ? [{ key: "whole:" + text, label: "Search the whole library" }, CTA_META["post-release"]]
           : narrowedNow && !whole && !d.release
@@ -3121,10 +3059,11 @@ export default function GraphView({
           : [CTA_META.find, CTA_META.artists, CTA_META.filter]);
       }
     } catch (e) {
+      if (!live()) return;
       closeHead("stalled");
       setThread((it) => [...it, { type: "msg", role: "assistant", content: "That failed: " + (e instanceof Error ? e.message.slice(0, 140) : "unknown") + ". Try again." }]);
     } finally {
-      setPromptBusy(false);
+      if (live()) setPromptBusy(false);
     }
   }
 
@@ -3260,7 +3199,7 @@ export default function GraphView({
         const prev = known.get(el);
         known.set(el, h);
         if (prev === undefined || Math.abs(h - prev) < 8) continue;
-        el.style.overflow = "hidden";
+        el.style.overflow = "clip"; /* hidden would unpin the request inside it */
         beginAnim();
         const anim = el.animate(
           [{ height: prev + "px" }, { height: h + "px" }],
@@ -3292,7 +3231,7 @@ export default function GraphView({
       el.style.height = "0px";
       el.style.marginTop = "-14px";
       el.style.opacity = "0";
-      el.style.overflow = "hidden";
+      el.style.overflow = "clip"; /* hidden would unpin the request inside it */
       void el.offsetHeight;
       beginAnim();
       const anim = el.animate(
@@ -3338,6 +3277,7 @@ export default function GraphView({
       if (sleepRef.current) setBoot(-1);
       else { skipBootRef.current = true; setBoot(2); }
       setThread([]);
+      setAside(null); setAttached(null); setCiMenu(null); setOpenTurns(new Set());
       setPromptIds(null);
       setFieldSort(null);
       setLightTable(null);
@@ -3351,6 +3291,7 @@ export default function GraphView({
     };
     const scroll = document.querySelector(".chatscroll") as HTMLElement | null; // the view renders exactly one
     if (clearingRef.current) return;
+    if (promptBusy) stopPrompt(false);
     const drawer = document.querySelector(".lighttable.is-in") as HTMLElement | null;
     const nothingToDrain = thread.length === 0 && !drawer;
     if (conversationCollapsed || !scroll || nothingToDrain || matchMedia("(prefers-reduced-motion: reduce)").matches) { finish(); return; }
@@ -3436,34 +3377,67 @@ export default function GraphView({
 
   /* upload an image; the field re-forms around its closest matches. The
      upload is fingerprinted in memory and never joins the library. */
-  async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
-    e.target.value = "";
-    if (!f) return;
-    setSimBusy(true);
-    setThread((t) => [...t, { type: "msg", role: "user", content: "[image] " + f.name }]);
+  /* ---- an image handed over ----
+     It waits in the composer as a chip, so it can go with words. The full
+     build compares it by look, on the server; the public copy takes no
+     uploads, so there it is compared by colour, here in the browser. */
+  async function attachFile(f: File) {
+    if (!f.type.startsWith("image/")) return;
     try {
-      const fd = new FormData();
-      fd.append("file", f);
-      const res = await fetch("/api/similar", { method: "POST", body: fd });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error || "similarity search failed");
-      setPromptIds(d.ids);
-      logLedger("curator", "matched " + f.name + " · " + d.ids.length + " images");
+      const a = await readImage(f);
+      filesRef.current.set(a.id, f);
+      setAttached(a);
+      composerRef.current?.focus();
+    } catch (e) { pushAtlas((e instanceof Error ? e.message : "That file could not be read") + "."); }
+  }
+  async function sendImage(text: string, img: Attached) {
+    const me = ++runRef.current, live = () => me === runRef.current;
+    const said = text || "Find more like this";
+    lastQueryRef.current = img.name.replace(/\.\w+$/, "");
+    pushStep({ kind: "prompt", text: said });
+    retireCtas();
+    setThread((t) => [...t, asked(said, [img])]);
+    setDraft(""); setAttached(null);
+    setPromptBusy(true);
+    pushHead("looking at the image");
+    try {
+      await playToolRow("look_image", img.name, img.w + " × " + img.h + ", " + img.hex + " on average");
+      if (!live()) return;
+      /* a keyterm said beside the image narrows what it is compared with */
+      const words = " " + text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ") + " ";
+      const among = keyterms.filter((t) => t.kind !== "artist" && t.name.length > 3 && (words.includes(" " + t.name.toLowerCase() + " ") || words.includes(" " + t.name.toLowerCase() + "s "))).slice(0, 2).map((t) => t.name);
+      const pool = among.length ? setFor(among, null, "") : raw.nodes;
+      const file = filesRef.current.get(img.id);
+      const byLook = !readOnly && !!file;
+      let nodes: RawNode[];
+      if (byLook) {
+        const fd = new FormData();
+        fd.append("file", file!);
+        const res = await fetch("/api/similar", { method: "POST", body: fd });
+        const d = await res.json();
+        if (!live()) return;
+        if (!res.ok) throw new Error(d.error || "similarity search failed");
+        const inPool = new Map(pool.map((n) => [n.id, n]));
+        nodes = (d.ids as number[]).map((id) => inPool.get(id)).filter((n): n is RawNode => !!n);
+      } else nodes = nearestByColour(img.hex, pool, 12);
+      await playToolRow("compare_image", pool.length + (among.length ? " under " + among.join(" and ") : " images") + ", by " + (byLook ? "look" : "colour"),
+        nodes.length ? nodes.length + " closest" : "nothing close", { miss: !nodes.length });
+      if (!live()) return;
+      if (nodes.length) { setFilterTags([]); setSearchQ(""); setAppliedQ(""); setPromptIds(nodes.map((n) => n.id)); }
+      logLedger("curator", "matched " + img.name + " · " + nodes.length + " images");
+      closeHead("replied");
       setThread((t) => [...t, {
-        type: "msg",
-        role: "assistant",
-        content: "Formed the field around the " + d.ids.length + " closest matches to " + f.name + ".",
+        type: "msg", role: "assistant", works: nodes.map((n) => n.id),
+        content: nodes.length
+          ? "The " + nodes.length + " closest to " + img.name + " by " + (byLook ? "look" : "colour") + "."
+          : "Nothing here is close to " + img.name + ".",
       }]);
+      nextFor(nodes, { tags: [] });
     } catch (err) {
-      setThread((t) => [...t, {
-        type: "msg",
-        role: "assistant",
-        content: "That failed: " + (err instanceof Error ? err.message.slice(0, 140) : "unknown") + ". Try again.",
-      }]);
-    } finally {
-      setSimBusy(false);
-    }
+      if (!live()) return;
+      closeHead("stalled");
+      pushAtlas("That failed: " + (err instanceof Error ? err.message.slice(0, 140) : "unknown") + ". Try again.");
+    } finally { if (live()) setPromptBusy(false); }
   }
 
   async function disconnectEdge(e: React.MouseEvent) {
@@ -4290,36 +4264,6 @@ export default function GraphView({
                         </button>
                       </div>
                     </div>
-                    {/* The combination, made visible where it is acted on.
-                        Keyterms, the search box and the agent's own results
-                        all narrow the same field and INTERSECT — so an answer
-                        of eleven can be eleven because of a filter pinned ten
-                        minutes ago, on the far side of the stage, with the
-                        menu shut. The conversation is where that number gets
-                        read, so the standing terms belong here too, and each
-                        one lifts from the same spot rather than sending the
-                        human back across the rail to find it. */}
-                    {!conversationCollapsed && filterTags.length > 0 && (
-                      <div className="chatfilters">
-                        <span className="mono-xs chatfilters__k">narrowed by</span>
-                        {filterTags.map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            className="chatfilters__chip"
-                            onClick={() => toggleFilterTag(t)}
-                            title={"Stop narrowing by " + t}
-                          >
-                            {t}<span aria-hidden>×</span>
-                          </button>
-                        ))}
-                        {filterTags.length > 1 && (
-                          <button type="button" className="chatfilters__all" onClick={() => setFilterTags([])}>
-                            clear all
-                          </button>
-                        )}
-                      </div>
-                    )}
                     <div
                       id="graph-conversation-content"
                       className="conversation-body"
@@ -4381,7 +4325,6 @@ export default function GraphView({
                     {boot >= 0 && (
                     <div className={"agent-home" + (thread.length > 0 || promptBusy ? " is-started" : "")}>
                       <div className="chat-msg is-ai">
-                        <span className="mono-xs">atlas</span>
                         {boot === 0 && thread.length === 0 && !promptBusy ? (
                           <p className="agent-home__think"><GlyphLoader size={15} working /></p>
                         ) : (
@@ -4396,32 +4339,19 @@ export default function GraphView({
                       </div>
                     </div>
                     )}
-                    {thread.map((m, i) => {
-                      const lastAi = (() => {
-                        for (let k = thread.length - 1; k >= 0; k--) {
-                          const x = thread[k];
-                          if (x.type === "msg" && x.role === "assistant") return k;
-                        }
-                        return -1;
-                      })();
-                      if (m.type === "head" || m.type === "tool") {
-                        /* a turn's head and its tool rows are one task card,
-                           drawn where the turn starts; the rest draw nothing */
-                        const g = turnView.groups.get(i);
-                        if (!g) return null;
-                        return (
-                          <TaskTurn
-                            key={i}
-                            head={g.head === null ? null : (thread[g.head] as HeadItem)}
-                            tools={g.tools.map((k) => thread[k] as ToolItem)}
-                          />
-                        );
-                      }
+                    {(() => {
+                      const lastAi = thread.findLastIndex((x) => x.type === "msg" && x.role === "assistant");
+                      /* what one item of the thread shows; its place on the rail is added below */
+                      const show = (m: ThreadItem, i: number): React.ReactNode => {
+                      if (m.type === "head" || m.type === "tool") return null;
                       if (m.type === "msg") {
+                        /* where the canvas stood once this answer had landed */
+                        const next = thread.slice(i + 1).find((x) => x.type === "msg" && x.role === "user");
+                        const said = points(m.content);
+                        const after = next?.type === "msg" ? next.before : undefined;
                         return (
-                          <div key={i} className={"chat-msg " + (m.role === "user" ? "is-user" : "is-ai")}>
-                            {!turnView.quiet.has(i) && <span className="mono-xs">{m.role === "user" ? "you" : "atlas"}</span>}
-                            <p>{m.content}</p>
+                          <>
+                            <p className="ct-say">{said[0]}</p>
                             {m.tags && (
                               <TagList
                                 ids={m.tags.ids}
@@ -4435,30 +4365,27 @@ export default function GraphView({
                                 onOpen={openInPanel}
                               />
                             )}
+                            {said.length > 1 && <ul className="ct-points">{said.slice(1).map((x, k) => <li key={k}>{x}</li>)}</ul>}
                             {m.works && <WorksStrip ids={m.works} nodes={raw.nodes} selected={selected} onOpen={openInPanel} />}
                             {/* a question whose answer is the list below has nothing to copy */}
-                            {m.role === "assistant" && thread[i + 1]?.type !== "pick" && (
+                            {thread[i + 1]?.type !== "pick" && (
                               <div className="msg-acts">
                                 {i === lastAi && steps > 0 && (
-                                  <button
-                                    onClick={undoLast}
-                                    disabled={promptBusy}
-                                    title="Undo this exchange"
-                                    aria-label="Undo this exchange"
-                                  >
+                                  <button onClick={undoLast} disabled={promptBusy} title="Undo this exchange" aria-label="Undo this exchange">
                                     <IconUndo width={16} height={16} />
                                   </button>
                                 )}
-                                <button
-                                  onClick={() => void copyReply(m.content, i)}
-                                  title="Copy this reply"
-                                  aria-label="Copy this reply"
-                                >
+                                <button onClick={() => void copyReply(m.content, i)} title="Copy this reply" aria-label="Copy this reply">
                                   {copied === i ? <IconCheck width={16} height={16} /> : <IconCopy width={16} height={16} />}
                                 </button>
+                                {after && (
+                                  <button onClick={() => putCanvas(after)} title="Show this on the canvas again" aria-label="Show this on the canvas again">
+                                    <IconWaterfall width={16} height={16} />
+                                  </button>
+                                )}
                               </div>
                             )}
-                          </div>
+                          </>
                         );
                       }
                       if (m.type === "pick") {
@@ -4626,19 +4553,46 @@ export default function GraphView({
                           ) : null}
                         </div>
                       );
-                    })}
-                    {/* a prompt turn's card says what Atlas is doing; this
-                        line only stands in when no head is running (image
-                        matching, scripted flows), in the card's own voice */}
-                    {(promptBusy || simBusy) && !headRunning && (
-                      <div className="chat-msg is-ai">
-                        <span className="mono-xs">atlas</span>
-                        <p className="agent-think">
-                          <GlyphLoader size={15} working />
-                          <span className="agent-shim">{simBusy ? "matching the image" : "sifting the archive"}…</span>
-                        </p>
-                      </div>
-                    )}
+                      };
+                      return turns.map((t, ti) => {
+                        const last = ti === turns.length - 1;
+                        const rows = t.items.filter((i) => thread[i].type === "tool");
+                        const heads = t.items.map((i) => thread[i]).filter((x): x is HeadItem => x.type === "head");
+                        const key = t.ask ?? -1;
+                        const open = openTurns.has(key);
+                        const live = last && (promptBusy || headRunning || toolRunning);
+                        const head = heads.at(-1);
+                        const spent = heads.length ? took(heads[0].at, heads[heads.length - 1].end) : null;
+                        const ask = t.ask === null ? null : thread[t.ask];
+                        return (
+                          <article key={"turn" + key} className="ct-turn">
+                            {ask?.type === "msg" && t.ask !== null && (
+                              <Ask text={ask.content} files={ask.files} at={ask.at} locked={toolRunning && !promptBusy} onBack={() => goBack(t.ask!)} />
+                            )}
+                            {t.items.map((i) => {
+                              const m = thread[i];
+                              if (m.type === "tool") {
+                                return (
+                                  <Fragment key={i}>
+                                    {i === rows[0] && (
+                                      <WorkLine
+                                        rows={rows.map((r) => thread[r] as ToolItem)} total={head?.plan?.length ?? 0} live={live} waiting=""
+                                        open={open} spent={spent}
+                                        onToggle={() => setOpenTurns((o) => { const n = new Set(o); if (!n.delete(key)) n.add(key); return n; })}
+                                      />
+                                    )}
+                                    {open && <ToolStep row={m} />}
+                                  </Fragment>
+                                );
+                              }
+                              const inner = show(m, i);
+                              return inner && <Step key={i} bare={m.type === "ctas" || m.type === "pick" || m.type === "refine"}>{inner}</Step>;
+                            })}
+                            {live && !rows.length && <WorkLine rows={[]} total={0} live waiting="Reading your request" open={false} spent={null} onToggle={() => {}} />}
+                          </article>
+                        );
+                      });
+                    })()}
                       {(thread.length > 0 || promptBusy) && <div ref={threadEndRef} />}
                     </div>
                     </div>
@@ -4676,40 +4630,83 @@ export default function GraphView({
                         </div>
                       </div>
                     )}
-                    <form className="graph-ci" onSubmit={(e) => { e.preventDefault(); sendPrompt(); }}>
-                      <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPickFile} />
-                      <button
-                        type="button"
-                        className="graph-ci__icon"
-                        onClick={() => fileRef.current?.click()}
-                        disabled={promptBusy || simBusy || readOnly}
-                        title={readOnly
-                          ? "Matching an upload needs the full build — download it from the GitHub repo"
-                          : "Upload an image to find similar in the library"}
-                        aria-label="Upload an image to find similar"
-                      >
-                        <IconPlus width={14} height={14} />
-                      </button>
+                    {aside && (
+                      <div className="ct-aside">
+                        <span>Went back. {aside.n} request{aside.n === 1 ? "" : "s"} set aside.</span>
+                        <button type="button" onClick={bringBack}>Bring back</button>
+                      </div>
+                    )}
+                    <form
+                      className="graph-ci"
+                      onSubmit={(e) => { e.preventDefault(); if (promptBusy) stopPrompt(); else void sendPrompt(); }}
+                      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+                      onDrop={(e) => { const f = e.dataTransfer.files[0]; if (f) { e.preventDefault(); void attachFile(f); } }}
+                    >
+                      <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void attachFile(f); }} />
+                      {ciMenu && (
+                        <div className="ct-menu" role="menu" aria-label={ciMenu === "back" ? "Go back to" : "Narrowed by"}>
+                          {ciMenu === "back"
+                            ? turns.filter((t) => t.ask !== null).reverse().map((t) => {
+                                const m = thread[t.ask!];
+                                return m.type === "msg" && (
+                                  <button key={t.ask} type="button" role="menuitem" onClick={() => goBack(t.ask!)}><b>{m.content}</b><span>{clock(m.at)}</span></button>
+                                );
+                              })
+                            : (
+                              <>
+                                {filterTags.map((t) => (
+                                  <button key={t} type="button" role="menuitem" onClick={() => toggleFilterTag(t)} title={"Stop narrowing by " + t}><b>{t}</b><IconX width={10} height={10} /></button>
+                                ))}
+                                {promptIds && (
+                                  <button type="button" role="menuitem" onClick={() => setPromptIds(null)}><b>what the last search found</b><IconX width={10} height={10} /></button>
+                                )}
+                              </>
+                            )}
+                        </div>
+                      )}
+                      {attached && <div className="ct-chips"><ImageChip file={attached} onRemove={() => setAttached(null)} /></div>}
                       <textarea
                         ref={composerRef}
                         className="graph-ci__text"
                         rows={1}
-                        /* Disabled rather than left open to fail. The hosted archive refuses the
-                           model call, and a composer that takes a question and answers it with a
-                           403 is worse than one that says so before you type. */
-                        placeholder={readOnly
-                          ? "Ask me to find something. Filing needs the full build."
-                          : "Describe what you are searching for..."}
+                        placeholder={readOnly ? "Ask me to find something, or add an image" : "Describe what you are searching for, or add an image"}
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
-                        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendPrompt(); } }}
-                        disabled={promptBusy}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!promptBusy) void sendPrompt(); }
+                          if (e.key === "Escape") { if (ciMenu) setCiMenu(null); else if (promptBusy) stopPrompt(); }
+                        }}
+                        onPaste={(e) => { const f = e.clipboardData.files[0]; if (f) { e.preventDefault(); void attachFile(f); } }}
                       />
-                      <button className="graph-ci__send" type="submit" disabled={promptBusy || simBusy || !draft.trim()} aria-label="Send">
-                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                          <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
-                        </svg>
-                      </button>
+                      <div className="graph-ci__foot">
+                        <button type="button" className="graph-ci__icon" onClick={() => fileRef.current?.click()} title="Add an image" aria-label="Add an image">
+                          <IconPlus width={14} height={14} />
+                        </button>
+                        <button type="button" className="graph-ci__icon" onClick={() => { setDraft("/"); composerRef.current?.focus(); }} title="Commands" aria-label="Commands">
+                          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden><rect x="2" y="2" width="12" height="12" rx="3" /><path d="M9.6 5 6.4 11" /></svg>
+                        </button>
+                        <button
+                          type="button" className="graph-ci__icon" disabled={!turns.some((t) => t.ask !== null) || (toolRunning && !promptBusy)}
+                          onClick={() => setCiMenu((m) => (m === "back" ? null : "back"))}
+                          aria-expanded={ciMenu === "back"} title="Go back to an earlier request" aria-label="Go back to an earlier request"
+                        >
+                          <IconUndo width={15} height={15} />
+                        </button>
+                        {/* what the next request acts on: every narrowing, in one place */}
+                        <div className="graph-ci__scope">
+                          <button type="button" disabled={!filterTags.length} onClick={() => setCiMenu((m) => (m === "scope" ? null : "scope"))} title={filterTags.length ? "Narrowed by " + filterTags.join(", ") : undefined}>
+                            {filterTags.length ? poolSize + ", " + filterTags.join(" + ") : promptIds ? poolSize + " found" : "All " + raw.nodes.length}
+                          </button>
+                          {(filterTags.length > 0 || promptIds) && (
+                            <button type="button" onClick={() => { putCanvas({ promptIds: null, fieldSort, filterTags: [], search: "" }); setCiMenu(null); }} aria-label="Stop narrowing" title="Stop narrowing"><IconX width={10} height={10} /></button>
+                          )}
+                        </div>
+                        <button className="graph-ci__send" type="submit" disabled={!promptBusy && !draft.trim() && !attached} aria-label={promptBusy ? "Stop" : "Send"} title={promptBusy ? "Stop" : undefined}>
+                          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                            {promptBusy ? <rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor" stroke="none" /> : <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />}
+                          </svg>
+                        </button>
+                      </div>
                     </form>
                     </div>
                   </div>

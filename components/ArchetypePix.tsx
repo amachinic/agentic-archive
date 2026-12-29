@@ -47,7 +47,7 @@ const smoothstep = (v: number) => {
 };
 const mix = (from: number, to: number, amount: number) => from + (to - from) * amount;
 
-/* opacity for cell i at time t, per mode — exported so ToolCheck can run a
+/* opacity for cell i at time t, per mode — exported so another drawing can run a
    lens's verb while its tool works, then resolve it into the pixel check */
 export function opacityAt(mode: PixMode, i: number, t: number, step: number): number {
   const { r, c } = cellOf(i);

@@ -727,25 +727,32 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 }
 .xbtn:hover { background: color-mix(in srgb, var(--text-primary) 14%, var(--surface)); color: var(--text-primary); }
 
-/* the composer: one dark line, chatgpt-concise. + finds similar to an
-   upload, the arrow sends, Shift+Enter grows it. Same text size as search. */
+/* the composer: what is attached, what you say, and what it acts on */
 .graph-ci {
-  display: flex; align-items: center; gap: 6px;
+  position: relative; flex: none; display: flex; flex-direction: column;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 5px;
-  transition: border-color var(--motion-duration) var(--motion-ease);
 }
-.graph-ci:focus-within { border-color: var(--accent); }
+.graph-ci > .ct-chips { padding: 8px 8px 0; }
+.graph-ci__foot { display: flex; align-items: center; gap: 2px; padding: 2px 6px 6px; }
+.graph-ci__scope {
+  display: flex; align-items: center; min-width: 0; margin: 0 8px 0 5px; border-radius: 99px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent); font-size: 12.5px; line-height: 16px; color: var(--text-primary);
+}
+.graph-ci__scope button { border: 0; background: none; color: inherit; cursor: pointer; font: inherit; }
+.graph-ci__scope button:first-child { min-width: 0; padding: 5px 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-ci__scope button:disabled { cursor: default; color: var(--text-secondary); }
+.graph-ci__scope button + button { flex: none; display: grid; place-items: center; width: 24px; height: 26px; margin-left: -8px; padding: 0 3px 0 0; color: var(--text-muted); }
+.graph-ci__scope button + button:hover { color: var(--text-primary); }
 .graph-ci__text {
-  flex: 1; min-width: 0;
+  display: block; width: 100%;
   resize: none; border: 0; outline: 0; background: transparent;
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: var(--font-body-sm);
   line-height: 1.45;
-  padding: 6px 4px;
+  padding: 10px 12px 6px;
   max-height: 160px;
   overflow-y: auto;
 }
@@ -760,7 +767,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 }
 .graph-ci__icon { background: transparent; color: var(--text-secondary); }
 .graph-ci__icon:hover { background: color-mix(in srgb, var(--text-primary) 10%, transparent); color: var(--text-primary); }
-.graph-ci__send { background: var(--accent); color: var(--on-accent); }
+.graph-ci__send { margin-left: auto; background: var(--accent); color: var(--on-accent); }
 .graph-ci__send:disabled { background: color-mix(in srgb, var(--text-primary) 8%, var(--surface)); color: var(--text-muted); cursor: default; }
 .graph-ci__icon:disabled { color: var(--text-muted); cursor: default; background: transparent; }
 /* the send is filled with the accent, so its tint mixes toward the surface
@@ -1728,20 +1735,6 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   line-height: 1.65; max-width: 76ch;
 }
 
-/* ---- the agent's presence in the thread: a turn's task card ----
-   Treatment C (turns sandbox). A turn's work is ONE outlined card under one
-   ATLAS. Closed, its line says what is happening now: the lens at work, the
-   task, how far through the plan, and a hairline of progress along its
-   foot. Done, the same line is the receipt: who worked, how many steps, how
-   long. The chevron opens every step on one rail, each led by its lens's
-   ident: done with its result, running, still to come. The box is the old
-   subtask row's: a hairline at 70%, the surface at 60%. Opening and folding
-   need no transition of their own: the thread's slot glide already eases
-   any change in a turn's height. */
-.agent-turn { display: flex; flex-direction: column; gap: 6px; animation: content-in 200ms var(--motion-ease) both; }
-.agent-turn > .mono-xs { display: block; }
-/* before the agent has answered, a turn is one thinking line */
-.agent-think { display: flex; align-items: center; gap: 9px; margin: 0; font-size: var(--font-body-sm); }
 /* live words shimmer, so a line that is working reads as working */
 .agent-shim {
   background: linear-gradient(90deg, var(--text-muted) 0%, var(--text-muted) 40%, var(--text-primary) 50%, var(--text-muted) 60%, var(--text-muted) 100%);
@@ -1750,55 +1743,8 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
   animation: agent-shim 1.8s linear infinite;
 }
 @keyframes agent-shim { from { background-position: 100% 0; } to { background-position: -150% 0; } }
-.agent-task {
-  position: relative; overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface) 60%, transparent);
-}
-.agent-task__head {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 8px 10px; border: 0; background: none; cursor: pointer; text-align: left;
-  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.03em; color: var(--text-secondary);
-}
-.agent-task__who { flex: none; font-size: 9.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-muted); }
-.agent-task__txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
-.agent-task__n { flex: none; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.agent-task__chev {
-  flex: none; display: grid; place-items: center; width: 16px; color: var(--text-muted);
-  transition: transform 280ms var(--motion-ease), color var(--motion-duration) var(--motion-ease);
-}
-.agent-task__head:hover .agent-task__chev { color: var(--text-primary); }
-.agent-task.is-open .agent-task__chev { transform: rotate(180deg); }
-.agent-task__steps {
-  list-style: none; margin: 0 10px; padding: 12px 0 2px;
-  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-}
-.agent-step {
-  position: relative; display: grid; grid-template-columns: 13px minmax(0, 1fr) auto; column-gap: 10px;
-  padding-bottom: 12px; font-family: var(--font-mono);
-}
-.agent-step__node { display: flex; padding-top: 1px; }
-/* the rail: each step joined to the next, lit once it is done */
-.agent-step:not(:last-child)::before {
-  content: ""; position: absolute; left: 6px; top: 19px; bottom: 4px; width: 1px; background: var(--border);
-}
-.agent-step.is-done:not(:last-child)::before { background: color-mix(in srgb, var(--text-muted) 55%, transparent); }
-.agent-step__body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.agent-step__t { font-size: 10.5px; letter-spacing: 0.03em; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-step__m { font-size: 9px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-muted); }
-.agent-step__r { padding-left: 10px; font-size: 10.5px; letter-spacing: 0.03em; color: var(--accent); white-space: nowrap; }
-.agent-step.is-run .agent-step__t { color: var(--text-primary); }
-.agent-step.is-todo .agent-step__t,
-.agent-step.is-todo .agent-step__m { color: color-mix(in srgb, var(--text-muted) 60%, transparent); }
-.agent-task__bar {
-  position: absolute; left: 0; bottom: 0; height: 1px; background: var(--text-muted);
-  transition: width 700ms var(--motion-ease), opacity 500ms ease 200ms;
-}
-.agent-task.is-done .agent-task__bar { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .agent-shim { animation: none; background: none; color: var(--text-secondary); }
-  .agent-task__chev, .agent-task__bar { transition: none; }
 }
 
 /* ---- candidates from outside: a strip in the thread, not the canvas ----
@@ -1982,38 +1928,6 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 
 /* the stakes line: what is on the table against what is still out there,
    sat on the block's own header rather than shouted in a banner */
-/* ---- what the field is standing inside, said in the conversation ----
-   The keyterms are pinned across the rail with their menu shut, and they
-   narrow every count the agent quotes. This is the same fact, where the
-   count is read — and each chip lifts its own term, so widening the answer
-   does not mean crossing the stage to find the control. Quiet: it reports
-   a state the human chose, and must not read as a warning. */
-.chatfilters {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
-  padding: 9px 2px 10px;
-  border-bottom: 1px solid var(--border);
-}
-.chatfilters__k { flex: none; color: var(--text-muted); }
-.chatfilters__chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  font-family: var(--font-mono); font-size: 10px;
-  text-transform: uppercase; letter-spacing: 0.04em;
-  color: var(--text-secondary);
-  background: var(--surface-raised);
-  border: 1px solid var(--border); border-radius: var(--radius-sm);
-  padding: 4px 7px 3px; cursor: pointer;
-  transition: color var(--motion-duration) var(--motion-ease),
-              border-color var(--motion-duration) var(--motion-ease);
-}
-.chatfilters__chip:hover { color: var(--text-primary); }
-.chatfilters__chip span { opacity: 0.55; font-size: 11px; line-height: 1; }
-.chatfilters__chip:hover span { opacity: 1; }
-.chatfilters__all {
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em;
-  background: none; border: 0; padding: 2px 0 0; margin-left: 2px; cursor: pointer;
-  color: var(--text-muted); text-decoration: underline; text-underline-offset: 3px;
-}
-.chatfilters__all:hover { color: var(--text-primary); }
 
 
 /* one step back out of a refinement that missed — a plain link, because
@@ -3028,6 +2942,90 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 .works__pic.is-on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent); }
 .works__more { padding-left: 5px; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
+/* ---- the chat as a timeline (components/ChatTimeline.tsx) ----
+   A turn: the request, pinned; one line for the work, opening onto its steps;
+   the answer, point by point, down the same rail. */
+.ct-turn { flex: none; min-width: 0; }
+.ct-ask { position: sticky; top: 0; z-index: 3; padding: 8px 0 12px; margin-top: -8px; background: linear-gradient(var(--surface) 80%, transparent); }
+.ct-ask__box { position: relative; padding: 8px 11px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--text-primary) 5%, var(--surface)); }
+.ct-ask__t {
+  margin: 0; font-size: var(--font-body-sm); line-height: 20px; font-weight: 400; color: var(--text-primary); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.ct-ask__acts {
+  position: absolute; right: 4px; top: 4px; display: flex; align-items: center; gap: 6px; padding-left: 28px; border-radius: var(--radius-md);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text-primary) 5%, var(--surface)) 26px);
+  opacity: 0; transition: opacity var(--motion-duration) var(--motion-ease);
+}
+.ct-ask__box:hover .ct-ask__acts, .ct-ask__box:focus-within .ct-ask__acts { opacity: 1; }
+@media (hover: none) { .ct-ask__acts { opacity: 1; } .ct-ask__acts time { display: none; } }
+.ct-ask__acts time { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.ct-ask__acts button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); cursor: pointer; }
+.ct-ask__acts button:hover { color: var(--text-primary); }
+.ct-ask__acts button:disabled { opacity: 0.4; cursor: default; }
+.ct-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.ct-ask .ct-chips { margin-bottom: 7px; }
+.ct-chip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%; height: 28px; padding: 0 9px 0 4px; border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent); font-size: 12.5px; color: var(--text-primary);
+}
+.ct-chip img { flex: none; width: 20px; height: 20px; border-radius: 3px; object-fit: cover; }
+.ct-chip__n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.ct-chip i { flex: none; font-style: normal; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ct-chip button { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-right: -6px; border: 0; background: none; color: var(--text-muted); cursor: pointer; }
+.ct-chip button:hover { color: var(--text-primary); }
+
+.ct-step { position: relative; display: flow-root; min-width: 0; padding: 0 0 13px 22px; animation: content-fade 260ms var(--motion-ease) both; }
+.ct-step:last-child { padding-bottom: 4px; }
+.ct-step:not(.ct-step--bare)::before { content: ""; position: absolute; left: 6px; top: 14px; bottom: -6px; width: 1px; background: var(--border); }
+.ct-step:last-child::before, .ct-step:has(+ .ct-step--bare)::before { display: none; }
+.ct-step:not(.ct-step--bare)::after { content: ""; position: absolute; left: 3px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
+.ct-step.is-ok::after { background: var(--processing-accent, #7ebb1c); }
+.ct-step.is-miss::after { background: #d9962b; }
+.ct-step.is-run::after { background: var(--text-primary); animation: ct-beat 1.1s var(--motion-ease-loop) infinite; }
+@keyframes ct-beat { 50% { opacity: 0.25; } }
+
+/* one line, whatever it has to say */
+.ct-line {
+  display: flex; align-items: baseline; gap: 8px; width: calc(100% + 16px); min-width: 0; margin: -4px -8px; padding: 4px 8px;
+  border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; cursor: pointer;
+  font: inherit; font-size: var(--font-body-sm); line-height: 20px; color: var(--text-primary);
+}
+div.ct-line { cursor: default; }
+.ct-line__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.ct-line__r { flex: 1 1000 auto; min-width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.ct-line__n { flex: none; margin-left: auto; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ct-line svg { flex: none; align-self: center; color: var(--text-muted); transition: transform var(--motion-duration) var(--motion-ease); }
+.ct-line.is-open svg { transform: rotate(90deg); }
+
+.ct-step__h { display: flex; align-items: baseline; gap: 7px; font-size: var(--font-body-sm); line-height: 20px; }
+.ct-step__h b { flex: none; font-weight: 400; color: var(--text-primary); }
+.ct-step__h span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.ct-io { margin-top: 5px; border: 1px solid var(--border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--bg) 55%, var(--surface)); }
+.ct-io > div { display: grid; grid-template-columns: 34px minmax(0, 1fr); padding: 6px 9px; }
+.ct-io > div + div { border-top: 1px solid var(--border); }
+.ct-io kbd { font-family: var(--font-mono); font-size: 10px; line-height: 18px; color: var(--text-muted); }
+.ct-io p { margin: 0; font-size: 13px; line-height: 18px; color: var(--text-primary); overflow-wrap: anywhere; }
+
+/* the answer: what was found, then a point each */
+.ct-say { margin: 0; font-size: var(--font-body-sm); line-height: 20px; font-weight: 400; color: var(--text-primary); overflow-wrap: anywhere; }
+.ct-points { position: relative; list-style: none; margin: 8px 0 0; padding: 0; }
+.ct-points li { position: relative; padding: 0 0 6px 15px; font-size: var(--font-body-sm); line-height: 20px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.ct-points li::after { content: ""; position: absolute; left: 1px; top: 8px; width: 4px; height: 4px; border-radius: 50%; background: var(--text-muted); }
+.ct-points li:not(:last-child)::before { content: ""; position: absolute; left: 2.5px; top: 16px; bottom: -4px; width: 1px; background: var(--border); }
+.ct-step .msg-acts { margin: 6px 0 -4px -6px; }
+
+.ct-aside { flex: none; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 5px 5px 5px 12px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--text-primary) 6%, transparent); font-size: 13px; color: var(--text-secondary); }
+.ct-aside span { flex: 1; }
+.ct-aside button { height: 28px; padding: 0 12px; border: 0; border-radius: 99px; background: transparent; font: inherit; color: var(--text-primary); cursor: pointer; }
+.ct-menu {
+  position: absolute; left: -1px; right: -1px; bottom: calc(100% + 7px); z-index: 8; max-height: 260px; overflow-y: auto; padding: 4px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+}
+.ct-menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 10px; border: 0; border-radius: var(--radius-md); background: transparent; font: inherit; font-size: 13.5px; color: var(--text-primary); text-align: left; cursor: pointer; }
+.ct-menu b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.ct-menu span, .ct-menu svg { flex: none; font-size: 12px; color: var(--text-muted); }
+
 /* ---- Rules that must come LAST ----
    library.css loads after globals.css, so a panel rule here outranks the
    phone and reduced-motion rules globals.css writes for the same panel.
@@ -3040,7 +3038,7 @@ button.drill__bar:focus-visible { outline: var(--focus-w) solid var(--accent); o
 }
 @media (prefers-reduced-motion: reduce) {
   .graph-below, .inspector-shell, .inspector, .graph-drop,
-  .lighttable.is-in, .graph-drillwrap, .flist, .fcar, .kp {
+  .lighttable.is-in, .graph-drillwrap, .flist, .fcar, .kp, .ct-step, .ct-step::after {
     animation: none;
   }
 }
