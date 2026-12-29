@@ -24,7 +24,7 @@ async function run(name, o = {}) {
   });
   await p.goto(BASE, { waitUntil: "commit" });
   if (OUT && o.film) for (let i = 0; i < 9; i++) { await p.screenshot({ path: OUT + "/logo-" + name + "-" + i + ".png", clip: { x: 550, y: 250, width: 400, height: 420 } }).catch(() => {}); await p.waitForTimeout(300); }
-  await p.waitForFunction(() => document.documentElement.dataset.atlasBoot === "ready", null, { timeout: 25000 });
+  await p.waitForFunction(() => document.documentElement?.dataset.atlasBoot === "ready", null, { timeout: 25000 });
   const lens = await p.evaluate(() => document.documentElement.dataset.atlasLens), e = await p.evaluate(() => window.__e);
   ok(name + ": it gives way to the page, without errors", !errs.length && await p.evaluate(() => !document.querySelector(".app").inert), errs);
   if (o.reduced || o.noGl) { ok(name + ": shown flat", lens === "flat", lens); await c.close(); return; }
