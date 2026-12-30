@@ -132,7 +132,7 @@ export default function AgentDocsPage() {
 
               <section id="tree">
                 <h3>The skill tree</h3>
-                <p>Everything Atlas can do, and what could grow from it. Solid works now, half-filled is next, hollow is later. A diamond needs more than one skill.</p>
+                <p>Everything Atlas can do, and what could grow from it. A solid dot works now, a circled dot is next, and a hollow one is later. Press a skill to see what is in it, and an ability to see how it works.</p>
                 <SkillTree readOnly={ro} />
                 <p className="docs__after">Museums describe a curator’s work as <a href="https://www.aam-us.org/2023/06/21/curator-core-competencies/" target="_blank" rel="noreferrer noopener">preservation, research and communication</a>. Atlas is strongest at finding, sorting and recording. Interpreting and presenting, the part most people mean by curating, is still to build.</p>
               </section>
@@ -145,7 +145,7 @@ export default function AgentDocsPage() {
                   <tbody>
                     <tr><td>Agent</td><td>Takes a request and works on it</td><td data-k="Example">Atlas</td></tr>
                     <tr><td>Skill</td><td>What an agent can do, written down once and shared</td><td data-k="Example">Curate</td></tr>
-                    <tr><td>Capability</td><td>One thing inside a skill</td><td data-k="Example">Put in sequence</td></tr>
+                    <tr><td>Ability</td><td>One thing inside a skill</td><td data-k="Example">Put in sequence</td></tr>
                     <tr><td>Combination</td><td>What becomes possible when skills meet</td><td data-k="Example">Exhibition</td></tr>
                   </tbody>
                 </table>

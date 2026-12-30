@@ -22,7 +22,7 @@ await Promise.all([["dark", 1500, 940], ["light", 1500, 940], ["phone", 390, 844
   await cta.click(); await p.waitForURL("**/agents/docs"); await p.locator(".docs").waitFor(); await p.waitForTimeout(500);
   const tools = (await p.locator("#tools code").allInnerTexts()).sort();
   ok(v + ": it lists the agent's own tools, all of them", JSON.stringify(tools) === JSON.stringify(real), [tools, real]);
-  ok(v + ": nothing runs off the side", await p.evaluate(() => { const m = document.querySelector("main.pane"); return m.scrollWidth <= m.clientWidth && [...document.querySelectorAll(".docs *")].every((e) => e.closest(".skt-agents") /* a row that scrolls */ || e.getBoundingClientRect().right <= innerWidth + 1); }));
+  ok(v + ": nothing runs off the side", await p.evaluate(() => { const m = document.querySelector("main.pane"); return m.scrollWidth <= m.clientWidth && [...document.querySelectorAll(".docs *")].every((e) => e.closest(".skt-pills") /* pills that follow the tree, clipped by it */ || e.getBoundingClientRect().right <= innerWidth + 1); }));
   if (OUT) { const h = await p.evaluate(() => { const m = document.querySelector("main.pane"); return m.scrollHeight + 200; }); await p.setViewportSize({ width, height: h }); await p.waitForTimeout(300); await p.screenshot({ path: OUT + "/docs-" + v + "-1-page.png" }); await p.setViewportSize({ width, height }); }
   /* the demos: every step has its picture, in this theme; choosing a step stops the show */
   const t = v === "light" ? "light" : "dark", want = [];
