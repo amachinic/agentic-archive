@@ -510,33 +510,25 @@ body.sb-resizing { cursor: col-resize; user-select: none; }
 .upload-row .spin { width: 12px; height: 12px; }
 .upload-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); flex: none; margin: 0 3px; }
 
-/* ---- Theme switch (sidebar brand row, far right) ----
-   A real switch in the segmented-control language: recessed well track,
-   raised thumb that slides and carries the sun / moon. */
+/* ---- Theme switch (components/ThemeToggle.tsx) ----
+   The portfolio's: a bare sun or moon that rolls. In the bar it is a button of
+   the same kind as the GitHub mark beside it. */
 .theme-switch {
-  position: relative;
-  flex: none;
-  width: 48px; height: 26px;
-  padding: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--bg); /* recessed well, so the thumb reads raised */
-  cursor: pointer;
+  display: inline-grid; place-items: center; flex: none;
+  width: var(--bar-control); height: var(--bar-control);
+  padding: 0; border: 0; border-radius: var(--radius-lg);
+  background: none; color: var(--text-secondary); cursor: pointer;
+  transition: color var(--motion-duration) var(--motion-ease), background var(--motion-duration) var(--motion-ease);
 }
-/* no hover border and no focus ring: a toggle, see design-system/components/toggles.css */
-.theme-switch__thumb {
-  position: absolute;
-  top: 3px; left: 3px;
-  width: 18px; height: 18px;
-  border-radius: 50%;
-  background: var(--surface-raised);
-  border: 1px solid var(--border-strong);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-  display: grid; place-items: center;
-  color: var(--text-primary);
-  transition: transform var(--motion-duration) var(--motion-ease);
-}
-.theme-switch.is-dark .theme-switch__thumb { transform: translateX(22px); }
+.theme-switch:hover { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 7%, var(--surface)); }
+/* a window one mark high, and a drum of two behind it */
+.theme-switch__window { display: block; width: 16px; height: 16px; overflow: hidden; }
+.theme-switch__drum { display: block; transform: translateY(-16px); }
+.theme-switch__drum > span { display: grid; place-items: center; width: 16px; height: 16px; }
+.theme-switch__drum svg { display: block; }
+.theme-switch.is-rolling .theme-switch__drum { transform: none; transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+.theme-switch.is-rolling .theme-switch__drum > span:last-child { opacity: 0; transition: opacity 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .theme-switch.is-rolling .theme-switch__drum, .theme-switch.is-rolling .theme-switch__drum > span:last-child { transition: none; } }
 
 /* ---- Keyterm clouds (sidebar) + analysis chips (inspector) ---- */
 .term-group { padding: 0; margin: 0; }

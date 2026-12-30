@@ -2,7 +2,8 @@
    TOGGLES — Orchard design system
    The controls that flip a state where they stand:
 
-     .theme-switch          light / dark, in the top bar
+     .theme-switch          light / dark: a sun or moon that rolls to
+                            the mode you would switch to
      .viewswitch a|button   the segmented switch: Prompt / Search
      .graph-switch          on / off inside the field's Settings menu
      .agentcard__switch     an agent's on / off, on the Agents page
@@ -14,7 +15,8 @@
    is reporting, and a click followed by any key (Shift, the screenshot
    shortcut) was enough to bring the browser's ring back. So a toggle at
    rest, hovered and focused looks the same, apart from its label: the
-   segmented switch still lifts an unchosen label to full white on hover.
+   segmented switch still lifts an unchosen label to full white on hover,
+   and the light / dark mark lifts and tints as the GitHub mark beside it does.
 
    The rule lives here once for the family. Component sheets style the
    look (track, thumb, segment) and never re-add a ring or a hover border;

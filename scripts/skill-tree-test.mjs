@@ -65,9 +65,12 @@ await Promise.all([["dark", 1500, 940], ["light", 1500, 940], ["phone", 390, 844
   await p.keyboard.press("Escape"); ok(v + ": Escape goes back to Atlas", await h4() === "Atlas");
   await btn("Full screen").click(); await p.waitForTimeout(1500); await shot("7-full");
   ok(v + ": full screen covers everything", await p.evaluate(() => { const r = document.querySelector(".skt").getBoundingClientRect(); return r.left === 0 && r.top === 0 && r.width === innerWidth && r.height === innerHeight && [[5, 5], [5, innerHeight / 2], [innerWidth - 5, innerHeight - 5]].every(([x, y]) => document.elementFromPoint(x, y)?.closest(".skt")); }));
-  await btn("List").click(); await p.waitForTimeout(400); await shot("8-list");
-  ok(v + ": the list has every ability", await t.locator(".skt-list .skt-row").count() === count.reduce((a, b) => a + b), await t.locator(".skt-list .skt-row").count());
-  await btn("Tree").click(); await btn("Close").first().click(); await p.waitForTimeout(300);
+  ok(v + ": light and dark sits left of Full screen, and there is no List", await t.locator(".skt-bar").nth(1).evaluate((e) => [...e.children].map((x) => x.className.split(" ")[0] || x.textContent).join()) === "theme-switch,Close" && await btn("List").count() === 0);
+  const theme = () => p.evaluate(() => document.documentElement.dataset.theme), was = await theme(), other = was === "dark" ? "light" : "dark";
+  await btn("Switch to " + other + " mode").click(); await p.waitForTimeout(900); await shot("8-flipped");
+  ok(v + ": it changes the page, and every toggle on it agrees", await theme() === other && await p.locator(".theme-switch").evaluateAll((l, w) => l.every((x) => x.ariaLabel === "Switch to " + w + " mode" && !x.classList.contains("is-rolling")), was));
+  await btn("Switch to " + was + " mode").click(); await p.waitForTimeout(900);
+  await btn("Close").first().click(); await p.waitForTimeout(300);
   ok(v + ": and closes back into the page", await p.evaluate(() => document.querySelector(".skt").getBoundingClientRect().width < innerWidth && !document.querySelector(".skt").matches(":popover-open")));
   ok(v + ": nothing runs off the side", await p.evaluate(() => { const m = document.querySelector("main.pane"); return m.scrollWidth <= m.clientWidth; }));
   /* Try puts the words in the chat, unsent; and the chat opens the tree */

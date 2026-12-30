@@ -17,6 +17,7 @@ import { AGENTS, LEADS, NODE, NODES, SKILLS, SKILL_OF, STAGES, isAbility, withNe
 import { DEFINITIONS, TRIED } from "@/lib/skill-defs";
 import { DEPTH } from "@/lib/skill-space";
 import { areaOf, growGrove, litFor, type Grove } from "@/lib/skill-grove";
+import ThemeToggle from "./ThemeToggle";
 import { IconPlus, IconX, IconUndo, IconRefresh, IconChevronDown } from "./icons";
 
 const KIND = { agent: "Agent", skill: "Skill", area: "Area", capability: "Ability", combination: "Combination" } as const;
@@ -54,8 +55,7 @@ export default function SkillTree({ readOnly, overlay, onTry, onClose }: {
   const [sel, setSel] = useState<string | null>(null);
   const [set, setSet] = useState("atlas");
   const [time, setTime] = useState<Stage>(0);
-  const [list, setList] = useState(false);
-  const [flat, setFlat] = useState(false); /* no WebGL here: the list only */
+  const [list, setList] = useState(false); /* no WebGL here: the same things as a list */
   const [full, setFull] = useState(false);
   const [shut, setShut] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -93,7 +93,7 @@ export default function SkillTree({ readOnly, overlay, onTry, onClose }: {
   }, []);
   useEffect(() => {
     grove.current = growGrove({ box: box.current!, gl: gl.current!, names: names.current!, pills: pills.current!, panel: () => side.current }, pick);
-    if (!grove.current) { setFlat(true); setList(true); }
+    if (!grove.current) setList(true);
     return () => { grove.current?.destroy(); grove.current = null; };
   }, [pick]);
   useEffect(() => { grove.current?.set({ sel, lit, want: time, full, paused: list }, camera.current); camera.current = "keep"; }, [sel, lit, time, full, list, shut]);
@@ -207,7 +207,7 @@ export default function SkillTree({ readOnly, overlay, onTry, onClose }: {
   return (
     <div ref={box} className={"skt" + (full ? " is-full" : "") + (list ? " is-list" : "")} onKeyDown={keys} role="group" aria-label="Skill tree">
       <canvas ref={gl} className="skt-gl" aria-hidden />
-      <canvas ref={names} className="skt-names" tabIndex={list ? -1 : 0} role="img" aria-label="Atlas’s four skills, branching into what each can do. Use the arrow keys to move between them, or the List button to read them." />
+      <canvas ref={names} className="skt-names" tabIndex={list ? -1 : 0} role="img" aria-label="Atlas’s four skills, branching into what each can do. Use the arrow keys to move between them. The panel beside it says the same in words." />
       <div ref={pills} className="skt-pills" />
 
       {list && (
@@ -224,7 +224,7 @@ export default function SkillTree({ readOnly, overlay, onTry, onClose }: {
       <div className="skt-top">
         <div className="skt-bar" role="group" aria-label="Time">{(["Now", "Next", "Later"] as const).map((t, i) => <button key={t} aria-pressed={time === i} onClick={() => toStage(i as Stage)}>{t}</button>)}</div>
         <div className="skt-bar">
-          {!flat && <button onClick={() => setList((v) => !v)}>{list ? "Tree" : "List"}</button>}
+          <ThemeToggle />
           <button onClick={() => (full ? leave() : setScreen(true))}>{full ? "Close" : "Full screen"}</button>
         </div>
       </div>
