@@ -7,7 +7,7 @@
                  ROLE: Atlas, the Curator, the Critic.
     skill        something an agent can do. Named as a VERB: curate, research.
                  Any agent may use any skill.
-    capability   one thing inside a skill. Some are tools the model calls, some
+    ability      one thing inside a skill ("capability" in the code). Some are tools the model calls, some
                  are parts of the app, some are not built yet.
 
   `stage` must stay true: 0 only when it works today. `full` means it works in

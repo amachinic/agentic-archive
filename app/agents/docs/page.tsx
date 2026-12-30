@@ -23,7 +23,7 @@ const SECTIONS = [
   ["tree", "The skill tree"], ["growing", "Agents and skills"],
   ["skills", "The four skills"], ["curate", "Curate", "sub"], ["research", "Research", "sub"],
   ["catalogue", "Catalogue", "sub"], ["file", "File", "sub"],
-  ["pages", "The pages"], ["request", "How a request runs"], ["tasks", "What you can ask"],
+  ["pages", "The pages"], ["around", "Finding your way"], ["request", "How a request runs"], ["tasks", "What you can ask"],
   ["tools", "Tools"], ["commands", "Commands"], ["limits", "Limits"],
 ] as const;
 
@@ -33,6 +33,25 @@ const STEPS: [string, string][] = [
   ["Or Atlas works it out", "Anything else goes to the model, which chooses from the tools below. It has six rounds to finish."],
   ["Each step shows", "The task card says what is happening. Open it to see every step and what it found."],
   ["The answer lands", "A short answer, the images found, and next moves that fit them."],
+];
+
+const TREE: [string, string][] = [
+  ["Pills", "The four skills are solid. What is in them is smaller and paler. Press any of them."],
+  ["Now, Next, Later", "What works today, then what could grow from it."],
+  ["The panel", "How many abilities work, what each one does and what it is built on. For those written out so far, also when to use it and its limits. The arrow folds it away."],
+  ["Agents", "Atlas is the one that exists. Press Archivist, Historian, Curator or Critic to see the skills each would use."],
+  ["My plan", "Add something that isn’t built, and what it rests on comes too. It stays in this browser and changes nothing in Atlas."],
+  ["Moving", "Drag to turn. Use + and −, or the arrow keys. Type “/skills” in the chat to open it there."],
+];
+
+const AROUND: [string, string][] = [
+  ["The chat’s width", "On a computer, drag its left edge. Double-click the edge to reset it. The width is remembered."],
+  ["Past chats", "History keeps your recent chats in this browser. New starts another."],
+  ["Going back", "The arrow beside any message returns the chat and the canvas to that point."],
+  ["Filters", "One menu holds every category. What you choose shows on the bar, with Clear beside it."],
+  ["Settings", "What counts as similar, how many images show, and the lines between them."],
+  ["An open image", "Its panel opens under the filter bar, which stays where it is."],
+  ["Light and dark", "Press the sun or moon. It shows the mode you would switch to. It is on the Network bar and the skill tree, and on a phone at the top of every page."],
 ];
 
 const LOOP: [string, string][] = [
@@ -84,6 +103,7 @@ const TASKS: [string, string, string, boolean?][] = [
   ["“sort by colour”", "Order by colour, light, period or kind", "A grid, top to bottom"],
   ["“list the tags”", "Every keyterm on what is showing", "No change; tap a tag to narrow"],
   ["“search the museums for chairs”", "Finds beside the canvas, with their source", "No change"],
+  ["“/skills”", "The skill tree, over the canvas", "No change"],
   ["“show everything again”", "A fresh start", "Every filter and sort cleared"],
   ["The arrow beside a request", "The chat as it was before it", "Goes back too"],
   ["“save these as a folder”", "A proposal to accept or reject", "No change until you accept", true],
@@ -134,6 +154,8 @@ export default function AgentDocsPage() {
                 <h3>The skill tree</h3>
                 <p>Everything Atlas can do, and what could grow from it. A solid dot works now, a circled dot is next, and a hollow one is later. Press a skill to see what is in it, and an ability to see how it works.</p>
                 <SkillTree readOnly={ro} />
+                <h4>How to read it</h4>
+                <ul className="docs__limits">{TREE.map(([t, x]) => <li key={t}><b>{t}.</b> {x}</li>)}</ul>
                 <p className="docs__after">Museums describe a curator’s work as <a href="https://www.aam-us.org/2023/06/21/curator-core-competencies/" target="_blank" rel="noreferrer noopener">preservation, research and communication</a>. Atlas is strongest at finding, sorting and recording. Interpreting and presenting, the part most people mean by curating, is still to build.</p>
               </section>
 
@@ -145,6 +167,7 @@ export default function AgentDocsPage() {
                   <tbody>
                     <tr><td>Agent</td><td>Takes a request and works on it</td><td data-k="Example">Atlas</td></tr>
                     <tr><td>Skill</td><td>What an agent can do, written down once and shared</td><td data-k="Example">Curate</td></tr>
+                    <tr><td>Area</td><td>A group of abilities inside a skill</td><td data-k="Example">Arrange</td></tr>
                     <tr><td>Ability</td><td>One thing inside a skill</td><td data-k="Example">Put in sequence</td></tr>
                     <tr><td>Combination</td><td>What becomes possible when skills meet</td><td data-k="Example">Exhibition</td></tr>
                   </tbody>
@@ -188,6 +211,11 @@ export default function AgentDocsPage() {
                     </li>
                   ))}
                 </ul>
+              </section>
+
+              <section id="around">
+                <h3>Finding your way</h3>
+                <ul className="docs__limits">{AROUND.map(([t, x]) => <li key={t}><b>{t}.</b> {x}</li>)}</ul>
               </section>
 
               <section id="request">

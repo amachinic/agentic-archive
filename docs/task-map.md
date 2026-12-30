@@ -18,6 +18,8 @@ sentences all use the same keys.
 | Start over | "show everything again", "reset" | | | clears filters, search, sort and results | find, artists, filter, sort |
 | Go back | the arrow beside any request | the canvas as it stood before that request | | canvas **and** filters return; the words go back in the box | "Bring back" |
 | Match an image | +, paste or drop, with or without words | the image, any keyterm said with it | image chip, then thumbnails | the closest: by look in the full build, by colour on the public copy | similar, sort |
+| See what Atlas can do | `/skills` | what works, what is next | the skill tree, over the canvas | nothing | "Try", which puts the words in the box unsent |
+| See what was done | `/ledger` | the session's record | the ledger, in order | nothing | |
 | Stop | the square, or Escape | | | nothing more lands | |
 | A description | "lonely figures at night" | the images showing, the filters, the open image | agent, task card, then thumbnails | what it found | from the set; "show all N, without the filters" if filters hid some; "search the whole library" if a filter left nothing |
 | Outside sources | "search the Met for …" | connected sources | light table, refine block | nothing | refine, pull more |
@@ -45,4 +47,5 @@ line by line, and the buttons wait for them (`components/ChatTimeline.tsx`).
    composer steps aside.
 
 Checked by `scripts/task-map-test.mjs` (sentences and every artist's name) and
-`scripts/task-flows-test.mjs` (the whole flow in a browser).
+`scripts/task-flows-test.mjs` (the whole flow in a browser). The skill tree has its own,
+`scripts/skill-tree-test.mjs`.

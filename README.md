@@ -24,7 +24,7 @@ Agentic Archive helps designers, art directors, photographers, and visual resear
 
 ## One agent, four skills
 
-Atlas is one agent with four skills. A skill is something it can do, with one job and one limit, and each can be switched off. Roles such as Archivist or Critic are names for agents. What each skill contains, what works today and what could be built next is the skill tree: [`lib/skills.ts`](lib/skills.ts), drawn in the app's documentation and by `/skills` in the chat. They share the same vocabulary, palettes, fingerprints, working set, and visible activity history.
+Atlas is one agent with four skills. A skill is something it can do, with one job and one limit, and each can be switched off. Roles such as Archivist or Critic are names for agents. They share the same vocabulary, palettes, fingerprints, working set, and visible activity history.
 
 ```mermaid
 flowchart LR
@@ -43,7 +43,7 @@ flowchart LR
     Proposal -->|reject| Stop[No write]
 ```
 
-| Skill | Role | Capabilities | Autonomy |
+| Skill | Role | Abilities today | Autonomy |
 |---|---|---|---|
 | **Catalogue** | Names what an image is | controlled keyterms, searchable descriptions, creator attribution, duplicate checks, history | Proposes |
 | **Curate** | Decides what belongs together | find, filter, expand similar, sort the canvas, build working sets and collections | Acts on the canvas |
@@ -55,6 +55,19 @@ Curate may change what is visible without changing the archive. Research may onl
 ![Atlas agent settings with its four skills and operating guidelines](docs/agents-showcase.png)
 
 ## Product surfaces
+
+### The skill tree
+
+Everything Atlas can do and what could grow from it, as a tree to turn and move through: [in the app's documentation](https://archivist-agent.vercel.app/agents/docs), or by typing `/skills` in the chat.
+
+![The skill tree with Curate chosen](docs/skill-tree-showcase.png)
+
+- **Skill, area, ability, combination:** a skill holds areas, an area holds abilities, and a combination is what becomes possible when skills meet.
+- **Now, Next, Later:** what works today, then what could be built, in an order that can be built.
+- **A sheet for each ability:** what it does, what it is built on and, for those written out so far, when to use it, what it needs, its limits and how to know it is good.
+- **A plan:** sketch what to build next. It stays in the browser and changes nothing in Atlas.
+
+The facts are in [`lib/skills.ts`](lib/skills.ts) and [`lib/skill-defs.ts`](lib/skill-defs.ts), the drawing in [`lib/skill-grove.ts`](lib/skill-grove.ts) (WebGL 2, with a plain list where that is missing).
 
 ### Network
 
@@ -76,6 +89,10 @@ Four ways of standing in front of the same archive, switched from a subnav:
 - **Carousel:** one work at a time with a filmstrip, walked by arrow keys
 
 Any view opens any image directly in Analyze, and the chosen view persists.
+
+### Library
+
+Every image and folder, read as a grid, a list or a carousel, with search and sorting.
 
 ### Analyze
 
@@ -113,19 +130,22 @@ Atlas follows six visible rules in the dashboard:
 
 ## The agentic experience
 
-Atlas lives in one panel docked to the Network stage, full height from the first message, with the field showing through behind it. Everything below is what a session actually feels like.
+Atlas lives in one solid panel docked to the Network stage, full height from the first message. Drag its left edge to any width; double-click the edge to reset it. Everything below is what a session actually feels like.
 
 ### The panel
 
-- **An opener that stays.** Atlas says hello and names its four skills in a sentence; that line is the first turn of every conversation, not a splash screen that gets wiped.
-- **Quick asks above the field.** Find something, sort the canvas, save a folder, tag new images, other skills: one row of presets above the composer, scrolling sideways with fading edges, there on every turn.
-- **`/` for everything.** Type `/` in the composer and every command is listed with the skill it belongs to; `/ledger` shows the session's own activity beside the archive's recent history.
-- **Turns you can read.** Each reply is nested under a turn head that says which skill is working and on what, with every tool call rendered as a row: what was searched, how many came back, how many are keepable.
+- **An opener that stays.** Atlas says hello and what it can do, in a sentence or two; that line is the first turn of every conversation, not a splash screen that gets wiped.
+- **Quick asks above the field.** Find something, browse the artists, filter by keyterm, sort the canvas: one row above the composer, scrolling sideways with fading edges. After an answer it offers next moves that fit the result, and it steps aside while a list is open.
+- **Known requests need no model.** “Works by Rilke” or “search artist” opens its own component at once. Everything else goes to Atlas. The full list is the [task map](docs/task-map.md).
+- **`/` for everything.** Type `/` in the composer and every command is listed with the skill it belongs to; `/skills` opens the skill tree, and `/ledger` shows the session's own activity beside the archive's recent history.
+- **Turns you can read.** A line joins each of Atlas's answers to the next. An answer is a task card that opens onto every step and what it found, then a short reply and thumbnails.
+- **Light and dark.** The sun or moon in the bar shows the mode it switches to, and rolls to the other when pressed.
 
 ### Conversations
 
 - **One open chat.** Typing continues the conversation you are in and lifts it to the top of the list. **New** starts an empty one and keeps the last.
-- **History** rises over the chat area as a sheet: every kept conversation by its first ask, a dot on the open one, remove on hover, clear the rest with one link. Pick a row and that chat comes back with its title, its field and its light table. Conversations persist in the browser, capped by count and size, so a reload forgets nothing.
+- **Go back to any message.** The arrow beside a request returns the chat and the canvas to that point, and it can be undone.
+- **History** opens over the chat area: every kept conversation by its first ask, a dot on the open one, remove on hover, clear the rest with one link. Pick a row and that chat comes back with its title, its field and its light table. Conversations persist in the browser, capped by count and size, so a reload forgets nothing.
 
 ### Searching beyond the archive
 
@@ -152,7 +172,7 @@ Curate changes what you see; Research only looks; Catalogue and File propose. A 
 
 ### Kept honest
 
-The behaviour above is checked, not assumed: the refine card and its plumbing against real museums and a real model on a disposable copy of the archive, the panel's memory by driving the real panel ([`scripts/history-drawer-test.mjs`](scripts/history-drawer-test.mjs)), the search's manners against a real model ([`scripts/agent-behaviour-test.mjs`](scripts/agent-behaviour-test.mjs)), and the record itself by the audit below.
+The behaviour above is checked, not assumed: the refine card and its plumbing against real museums and a real model on a disposable copy of the archive, the panel's memory by driving the real panel ([`scripts/history-drawer-test.mjs`](scripts/history-drawer-test.mjs)), the search's manners against a real model ([`scripts/agent-behaviour-test.mjs`](scripts/agent-behaviour-test.mjs)), the chat's tasks and the skill tree in a real browser ([`scripts/task-flows-test.mjs`](scripts/task-flows-test.mjs), [`scripts/skill-tree-test.mjs`](scripts/skill-tree-test.mjs)), the documentation against the agent's own tool list ([`scripts/agent-docs-test.mjs`](scripts/agent-docs-test.mjs)), and the record itself by the audit below.
 
 ## The Archivist agent
 
@@ -172,7 +192,7 @@ Two scripts keep the record honest: [`scripts/archivist-audit.ts`](scripts/archi
 
 Agentic Archive is local-first, not offline-only.
 
-Managed image copies, SQLite metadata, perceptual hashes, palettes, OCR, and similarity data stay on the host machine. Atlas text requests use the configured Groq model. Invoking visual analysis sends a downscaled version of the selected image to the configured Groq vision endpoint. Source originals are read during ingest and are never modified.
+Managed image copies, SQLite metadata, perceptual hashes, palettes, OCR, and similarity data stay on the host machine. Atlas text requests use the configured model: Groq, OpenAI or Claude. Invoking visual analysis sends a downscaled version of the selected image to the configured Groq vision endpoint. Source originals are read during ingest and are never modified.
 
 ```text
 source folder
@@ -184,7 +204,7 @@ managed library + SQLite
 Network / Gallery / Analyze / Collections
     | only when requested
     v
-Groq language or vision model
+language or vision model
 ```
 
 ## Public archive
@@ -195,7 +215,7 @@ Public image delivery uses metadata-free WebP derivatives in Vercel Blob. The de
 
 The publisher is fail closed: new unindexed files and database schema changes require explicit review. Existing image blobs are byte-verified and never overwritten, and each sanitized SQLite catalog is published at a content-addressed path before Vercel builds against it.
 
-Uploads, exports, model calls, and archive mutations stay disabled on the public deployment. The persistent working product continues to run locally because ingest, Windows OCR, disk export, and source-file management require durable host storage.
+Uploads, exports, visual analysis, and archive mutations stay disabled on the public deployment. Atlas still answers there, through a hosted model, and can only look. The persistent working product continues to run locally because ingest, Windows OCR, disk export, and source-file management require durable host storage.
 
 ## Run locally
 
@@ -205,7 +225,13 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Add `GROQ_API_KEY` to `.env.local` for Atlas and vision analysis.
+Add `GROQ_API_KEY` to `.env.local` for Atlas and vision analysis. Atlas can also run on `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`; with several set, `ATLAS_AGENT_PROVIDER` picks one.
+
+Retake the documentation's pictures after a change to the look:
+
+```bash
+node scripts/capture-docs.mjs
+```
 
 Ingest a folder:
 
@@ -238,7 +264,7 @@ npm run dev
 
 ## Stack
 
-Next.js 16, React 19, TypeScript, `node:sqlite`, Sharp, canvas rendering, and Groq.
+Next.js 16, React 19, TypeScript, `node:sqlite`, Sharp, canvas and WebGL 2 rendering, and Groq, OpenAI or Claude.
 
 ```bash
 npx tsc --noEmit
