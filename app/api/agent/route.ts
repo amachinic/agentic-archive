@@ -1295,12 +1295,24 @@ export async function POST(req: Request) {
   const canSearch = tools.some((t) => t.function.name === "search_outside");
   let sentBack = false;
   const unsearched = () => canSearch && !toolLog.some((t) => t.tool === "search_outside");
+  /* The same for a sort: asked to "order these by decade", the model said it
+     had, with no call made, 3 times in 4 (scripts/claims-test.mjs). */
+  const canSort = tools.some((t) => t.function.name === "sort_field");
+  const wantsSort = /\b(?:sort|arrange|re-?order|order|line up)\b.*\b(?:by|from|in)\b|\bin (?:colou?r|date|time|chronological|period|decade) order\b/i.test(lastAsk);
+  const saysSorted = (reply: string) => wantsSort && canSort && !toolLog.some((t) => t.tool === "sort_field")
+    && /\b(?:sorted|arranged|ordered|re-?ordered|in (?:\w+ )?order)\b/i.test(reply) && !/\b(?:can.?t|cannot|could not|couldn.?t|did not|didn.?t|unable)\b/i.test(reply);
+  let mustSort = false;
   function sendBack(reply: string): string | null {
+    if (!sentBack && saysSorted(reply)) {
+      sentBack = mustSort = true;
+      return "You did not call sort_field this turn, so the order on the canvas has not changed. Call sort_field now, then answer. If it cannot be sorted the way they asked, say that instead.";
+    }
     if (sentBack || !unsearched() || !(wantsOutside || (/light table|outside|museum/i.test(reply) && /\d/.test(reply)))) return null;
     sentBack = true;
     return "You ran no outside search this turn, so nothing on the panel changed. If the human asked for new, different or narrower outside images, call search_outside now. Otherwise answer again without reporting any finds.";
   }
-  const honest = (reply: string) => wantsOutside && unsearched() ? "I did not manage to run that search, so nothing changed. Try it again." : reply;
+  const honest = (reply: string) => wantsOutside && unsearched() ? "I did not manage to run that search, so nothing changed. Try it again."
+    : saysSorted(reply) ? "I did not manage to sort them, so the order has not changed. Try it again." : reply;
 
   async function runClaude(): Promise<string> {
     const client = new Anthropic({ timeout: 90_000 });
@@ -1412,7 +1424,8 @@ export async function POST(req: Request) {
           temperature: 0.2,
           ...wire.extra,
           tools,
-          tool_choice: wantsOutside && unsearched() ? { type: "function", function: { name: "search_outside" } } : "auto",
+          tool_choice: wantsOutside && unsearched() ? { type: "function", function: { name: "search_outside" } }
+            : mustSort && !toolLog.some((t) => t.tool === "sort_field") ? { type: "function", function: { name: "sort_field" } } : "auto",
           messages: msgs,
         }),
         signal: AbortSignal.timeout(90_000),
