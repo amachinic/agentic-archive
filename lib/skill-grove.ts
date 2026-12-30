@@ -1,6 +1,7 @@
 /*
   Draws the skill tree as mycelium: threads of fine pixels that fork and feel
-  their way, with each skill named in a pill that follows it. Every grain is one
+  their way, with each skill named in a pill that follows it, and what is in it named in
+  smaller, paler ones. Every grain is one
   point on the graphics card; names are drawn on a second, plain canvas.
 
   It knows nothing of React. components/SkillTree.tsx makes one, tells it what
@@ -168,7 +169,7 @@ export function growGrove(el: {
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.MAX); gl.uniform4fv(U.C, new Float32Array(T.flatMap((n) => [...n.at, n.depth])));
 
   let view: GroveView = { sel: null, lit: null, want: 0, full: false, paused: false };
-  let hover: string | null = null, lit: Set<string> | null = null, time = 0, dt = 16, last = 0, born = 0, fly = 0, touched = false, raf = 0, seen = false, W = 1, H = 1, sans = "sans-serif", ink = "240,240,240", paper = "5,5,5", drawn = "";
+  let hover: string | null = null, lit: Set<string> | null = null, time = 0, dt = 16, last = 0, born = 0, fly = 0, touched = false, raf = 0, seen = false, W = 1, H = 1, sans = "sans-serif", ink = "240,240,240", drawn = "", tones: string[] = []; const tags: Box[] = [];
   const home = () => ({ ...HOME, dist: [12.2, 13.2, 13.8][view.want], at: [0, [2, 2.5, 2.8][view.want], 0] as V3 }), cam = home(), to = home();
   const glow = T.map(() => 1), close = T.map(() => 0), S = new Float32Array(T.length * 4); let spots: Spot[] = [];
   const nameSeat = T.map(seatOf), pillSeat = SK.map(seatOf);
@@ -184,7 +185,7 @@ export function growGrove(el: {
   });
 
   const rgb = (name: string) => { g.fillStyle = "#888"; g.fillStyle = getComputedStyle(el.box).getPropertyValue(name).trim() || "#888"; const h = String(g.fillStyle); return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); };
-  const paint = () => { const a = rgb("--text-primary"), b = rgb("--bg"); ink = a.join(); paper = b.join(); gl.uniform3f(U.ink, a[0] / 255, a[1] / 255, a[2] / 255); sans = getComputedStyle(el.box).fontFamily; nameSeat.forEach((q) => delete q.w); };
+  const paint = () => { const a = rgb("--text-primary"), b = rgb("--bg"); ink = a.join(); /* the small pills: an area, an ability, one pointed at */ tones = [0.09, 0.15, 0.27].map((k) => `rgb(${a.map((v, i) => Math.round(b[i] + (v - b[i]) * k))})`); gl.uniform3f(U.ink, a[0] / 255, a[1] / 255, a[2] / 255); sans = getComputedStyle(el.box).fontFamily; nameSeat.forEach((q) => delete q.w); };
 
   /* the panel takes a side, or the foot, and the tree keeps to the rest.
      `done`: how it will be once the panel has finished moving */
@@ -197,7 +198,7 @@ export function growGrove(el: {
   const refocus = () => {
     const n = N.get(view.sel!)!, l = [...lit!].map((x) => N.get(x)!).filter((x) => x.kind !== "agent" && x.stage <= view.want), root = n.kind === "combination" ? null : N.get(SKILL_OF[n.id]);
     if (!l.length) return;
-    const b = layout(true), pad = b.wide ? 135 : 95, wantW = Math.max(120, b.right - pad * 2), wantH = Math.max(80, b.floor - 142); let top: { score: number; yaw: number; pitch: number; dist: number; at: V3 } | null = null;
+    const b = layout(true), pad = b.wide ? 146 : 104, wantW = Math.max(120, b.right - pad * 2), wantH = Math.max(80, b.floor - 142); let top: { score: number; yaw: number; pitch: number; dist: number; at: V3 } | null = null;
     for (let q = 0; q < 40; q++) for (const pitch of [0.3, 0.46, 0.62]) {
       const yaw = (q / 40) * TAU, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), at = [0, 1, 2].map((k) => l.reduce((a, x) => a + x.at[k], 0) / l.length) as V3; let dist = 9, P: [number, number, Leaf][] = [];
       for (let i = 0; i < 7; i++) {
@@ -243,20 +244,22 @@ export function growGrove(el: {
     /* room beside a dot, so a name is never read as its neighbour's */
     for (const s of dots) if (s.a > 0.05 && (!sel || has(s.id))) { const m = s.n.kind === "area" ? 0 : 10; taken.push([s.x - s.r - m, s.y - s.r, s.x + s.r + m, s.y + s.r, s.id]); }
     const rank = (s: Spot) => (sel === s.id || hover === s.id ? 0 : has(s.id) ? 2 : s.n.kind === "area" ? 3 : 4) * 100 + s.z - (nameSeat[s.n.i].side >= 0 ? 50 : 0);
-    g.textBaseline = "middle"; g.lineJoin = "round"; T.forEach((_, i) => { if (!seenNow.has(i)) nameSeat[i] = { ...seatOf(), w: nameSeat[i].w }; });
+    g.textBaseline = "alphabetic"; tags.length = 0; T.forEach((_, i) => { if (!seenNow.has(i)) nameSeat[i] = { ...seatOf(), w: nameSeat[i].w }; });
     for (const s of dots.sort((a, b) => rank(a) - rank(b))) {
-      const n = s.n, q = nameSeat[n.i], must = sel === s.id || hover === s.id, ours = !!sel && has(s.id), area = n.kind === "area", from = area ? 30 : 44, show = ours ? 1 : sel ? 0 : smooth(0.2, 0.42, s.a) * smooth(from - 7, from + 7, s.s), px = area ? 11 : 12.5; g.font = `400 ${px}px ${sans}`;
-      const w = (q.w ??= g.measureText(n.name).width), h = px * 0.62 + 2, r = s.r + 6;
+      const n = s.n, q = nameSeat[n.i], must = sel === s.id || hover === s.id, ours = !!sel && has(s.id), area = n.kind === "area", from = area ? 30 : 44, show = ours ? 1 : sel ? 0 : smooth(0.2, 0.42, s.a) * smooth(from - 7, from + 7, s.s), px = area ? 10 : 11, pad = area ? 7 : 8; g.font = `400 ${px}px ${sans}`;
+      const w = (q.w ??= g.measureText(n.name).width + pad * 2), h = area ? 8.5 : 10, r = s.r + 5;
       const at = (k: number): [number, number, number, number] => {
         const j = k - 4 - FAR.length, f = FAR[k - 4];
-        const [x, y] = k < 4 ? [[s.x + r, s.y], [s.x - r - w, s.y], [s.x - w / 2, s.y + r + h - 2], [s.x - w / 2, s.y - r - h + 2]][k] : j < 0 ? [f[0] > 0 ? s.x + f[0] : s.x + f[0] - w, s.y + f[1]] : [(j % 2) === (s.x < right / 2 ? 0 : 1) ? 12 : right - w - 8, s.y + ROWS[j >> 1] * 18];
+        const [x, y] = k < 4 ? [[s.x + r, s.y], [s.x - r - w, s.y], [s.x - w / 2, s.y + r + h - 1], [s.x - w / 2, s.y - r - h + 1]][k] : j < 0 ? [f[0] > 0 ? s.x + f[0] : s.x + f[0] - w, s.y + f[1]] : [(j % 2) === (s.x < right / 2 ? 0 : 1) ? 12 : right - w - 8, s.y + ROWS[j >> 1] * 23];
         return [x, y - h, x + w, y + h];
       };
       const stay = seat(q, s.on > 0.55 && !(ours && fly) && (must || show > 0.01), () => (ours || must ? PLACES : PLACES.slice(0, 4)).find((k) => inside(...at(k)) > 6 && !over(...at(k), taken, ours ? 1 : 5, n.id)) ?? -1, (k) => inside(...at(k)) > -10 && (must || !over(...at(k), taken, -3, n.id)));
       if (q.side < 0) { q.v = 0; continue; } const b = at(q.side); if (stay) taken.push([...b, "~"]); q.k += ((must ? 1 : 0) - q.k) * toward(140);
       const own = (ours ? (area ? 0.72 : [1, 0.86, 0.7][n.stage]) : clamp(s.a * (area ? 0.62 : [1.05, 0.8, 0.62][n.stage]), 0, 1)) * show, aim = q.o * (own + (1 - own) * q.k) * smooth(-10, 6, inside(...b)), o = (q.v += (aim - q.v) * toward(80)); if (o < 0.01) continue;
       if (q.side > 3) { const x = clamp(s.x, b[0], b[2]), y = clamp(s.y, b[1] + 2, b[3] - 2), l = Math.hypot(x - s.x, y - s.y); if (l > s.r + 6) { g.strokeStyle = `rgba(${ink},${o * 0.4})`; g.lineWidth = 1; g.beginPath(); g.moveTo(s.x + ((x - s.x) / l) * (s.r + 3), s.y + ((y - s.y) / l) * (s.r + 3)); g.lineTo(x + ((s.x - x) / l) * 3, y + ((s.y - y) / l) * 3); g.stroke(); } }
-      g.strokeStyle = `rgba(${paper},${o * 0.85})`; g.lineWidth = 7; g.strokeText(n.name, b[0], b[1] + h); g.fillStyle = `rgba(${ink},${o.toFixed(3)})`; g.fillText(n.name, b[0], b[1] + h);
+      g.globalAlpha = Math.min(1, o * 1.8); /* solid before its words are, so no branch runs through them */ g.fillStyle = tones[must ? 2 : area ? 0 : 1]; g.beginPath(); g.roundRect(b[0], b[1], w, h * 2, h); g.fill();
+      /* centred on its capitals, as the eye reads it */
+      g.globalAlpha = o; g.fillStyle = `rgb(${ink})`; g.fillText(n.name, b[0] + pad, b[1] + h + g.measureText("H").actualBoundingBoxAscent / 2); g.globalAlpha = 1; if (o > 0.12) tags.push([...b, n.id]);
     }
   };
 
@@ -286,7 +289,7 @@ export function growGrove(el: {
   /* the hand: one finger or button turns, two pinch */
   const off = new AbortController(), on = <K extends keyof HTMLElementEventMap>(k: K, f: (e: HTMLElementEventMap[K]) => void, passive = true) => el.names.addEventListener(k, f as EventListener, { signal: off.signal, passive });
   const hands = new Map<number, { x: number; y: number }>(), local = (e: PointerEvent) => { const r = el.names.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }; let moved = 0;
-  const hit = (p: { x: number; y: number }) => spots.map((s) => [Math.hypot(s.x - p.x, s.y - p.y) - s.r, s.id] as const).filter((x) => x[0] < 11).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
+  const hit = (p: { x: number; y: number }) => tags.find((t) => p.x > t[0] && p.x < t[2] && p.y > t[1] && p.y < t[3])?.[4] ?? spots.map((s) => [Math.hypot(s.x - p.x, s.y - p.y) - s.r, s.id] as const).filter((x) => x[0] < 11).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
   on("pointerdown", (e) => { hands.set(e.pointerId, local(e)); moved = hands.size > 1 ? 99 : 0; try { el.names.setPointerCapture(e.pointerId); } catch { /* gone */ } });
   on("pointermove", (e) => {
     const p = local(e), was = hands.get(e.pointerId); if (!was) { if (e.pointerType !== "touch") { point(hit(p)); el.names.style.cursor = hover ? "pointer" : "grab"; } return; }
