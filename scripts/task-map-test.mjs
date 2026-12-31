@@ -2,7 +2,7 @@
   The task map (lib/tasks.ts), checked sentence by sentence against the
   library's own keyterms: which ones it answers itself, and which it must
   leave to the agent. No server needed:
-    node scripts/task-map-test.mjs [database]
+    npx tsx scripts/task-map-test.mjs [database]
 */
 import { DatabaseSync } from "node:sqlite";
 import { resolveTask } from "../lib/tasks.ts";

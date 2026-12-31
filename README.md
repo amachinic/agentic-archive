@@ -45,12 +45,14 @@ flowchart LR
 
 | Skill | Role | Abilities today | Autonomy |
 |---|---|---|---|
-| **Catalogue** | Names what an image is | controlled keyterms, searchable descriptions, creator attribution, duplicate checks, history | Proposes |
-| **Curate** | Decides what belongs together | find, filter, expand similar, sort the canvas, build working sets and collections | Acts on the canvas |
-| **Research** | Searches beyond the archive | plans probes the way art history files a mood (synonyms, iconography, movements, named artists), sweeps the connected museums, Are.na and more, facets by kind, period and platform, reads licences | Read-only |
-| **File** | Puts images where they live | create or append collections, keep sets in Atlas, export copies to disk | Proposes |
+| **Catalogue** | Names what an image is | controlled keyterms, searchable descriptions, creator attribution, duplicate checks, history; alt text, doubts, artist records, related works, new keyterms | Proposes |
+| **Curate** | Decides what belongs together | find, filter, expand similar, sort the canvas, build working sets and collections; read a group, name its theme, sequence and pace it, critique it, write its text, argue a claim, hang it on a wall to scale | Acts on the canvas |
+| **Research** | Searches beyond the archive | plans probes the way art history files a mood (synonyms, iconography, movements, named artists), sweeps the connected museums, Are.na and more, facets by kind, period and platform, reads licences; traces an image to its source, checks its maker, its owners, its symbols, its movement and influences, writes citations | Read-only |
+| **File** | Puts images where they live | create or append collections, keep sets in Atlas, export copies to disk; suggest where images go, bring in a museum find, make a contact sheet or a page, check files are intact, track permissions | Proposes |
 
 Curate may change what is visible without changing the archive. Research may only look: its candidates open at their source and enter the library through no door but your accept. Folder and library changes are committed only after human acceptance.
+
+Some work takes more than one skill: a visual essay, an exhibition, an attribution, filling a gap from a museum, a map of who influenced whom. These and the larger abilities above live in `lib/abilities`, behind one tool. Each hands back a card that says how it was checked; code does what code can check (counts, dates, order, references), and a model does the looking and the writing.
 
 ![Atlas agent settings with its four skills and operating guidelines](docs/agents-showcase.png)
 

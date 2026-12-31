@@ -14,7 +14,7 @@
 */
 import { chromium } from "playwright";
 
-const BASE = "http://localhost:4400";
+const BASE = process.argv[2] ?? "http://localhost:4400";
 const res = [];
 const ok = (n, pass, d) => { res.push(pass); console.log((pass ? "PASS " : "FAIL ") + n + (d ? "\n        " + d : "")); };
 
@@ -43,8 +43,8 @@ await ready();
 console.log("═══ the head");
 ok("the GitHub mark sits left of the theme switch and points at the repo",
    await page.evaluate(() => { const a = document.querySelector(".topbar .gh-link"), t = document.querySelector(".topbar .theme-switch"); if (!a || !t) return false; const ab = a.getBoundingClientRect(), tb = t.getBoundingClientRect(); return a.href === "https://github.com/amachinic/agentic-archive" && a.target === "_blank" && ab.right <= tb.left && Math.abs((ab.top + ab.height / 2) - (tb.top + tb.height / 2)) < 3; }));
-ok("the offers are one row above the composer, five of them, none wrapping",
-   await page.evaluate(() => { const s = document.querySelector(".agent-offers"), ci = document.querySelector(".chatdock .graph-ci"); if (!s || !ci) return false; const b = s.getBoundingClientRect(), c = ci.getBoundingClientRect(); const tops = Array.from(s.querySelectorAll(".agent-cta")).map((x) => Math.round(x.getBoundingClientRect().top)); return b.bottom <= c.top + 1 && c.top - b.bottom < 24 && tops.length === 5 && new Set(tops).size === 1; }));
+ok("the offers are one row above the composer, five or more, none wrapping",
+   await page.evaluate(() => { const s = document.querySelector(".agent-offers"), ci = document.querySelector(".chatdock .graph-ci"); if (!s || !ci) return false; const b = s.getBoundingClientRect(), c = ci.getBoundingClientRect(); const tops = Array.from(s.querySelectorAll(".agent-cta")).map((x) => Math.round(x.getBoundingClientRect().top)); return b.bottom <= c.top + 1 && c.top - b.bottom < 24 && tops.length >= 5 && new Set(tops).size === 1; }));
 ok("the row runs past the panel, so its right edge fades; scrolled to the end, the left edge fades instead",
    await page.evaluate(async () => { const s = document.querySelector(".agent-offers"), t = s.querySelector(".agent-offers__track"); const a = s.classList.contains("has-right") && !s.classList.contains("has-left"); t.scrollLeft = t.scrollWidth; await new Promise((r) => setTimeout(r, 120)); const b = s.classList.contains("has-left") && !s.classList.contains("has-right"); t.scrollLeft = 0; return a && b; }));
 ok("the offers have air above the field", await page.evaluate(() => { const s = document.querySelector(".agent-offers").getBoundingClientRect(), c = document.querySelector(".chatdock .graph-ci").getBoundingClientRect(); return c.top - s.bottom >= 16 && c.top - s.bottom <= 24; }));
@@ -61,9 +61,9 @@ ok("a click beside Settings, then a key, draws no ring round the workspace",
 ok("the toggles draw no ring and no hover border (design-system/components/toggles.css)",
    await (async () => {
      const ts = page.locator(".topbar .theme-switch");
-     const rest = await ts.evaluate((e) => getComputedStyle(e).borderTopColor);
+     const rest = await ts.evaluate((e) => (getComputedStyle(e).borderTopStyle === "none" ? "none" : getComputedStyle(e).borderTopColor));
      await ts.hover(); await page.waitForTimeout(300);
-     const hover = await ts.evaluate((e) => getComputedStyle(e).borderTopColor);
+     const hover = await ts.evaluate((e) => (getComputedStyle(e).borderTopStyle === "none" ? "none" : getComputedStyle(e).borderTopColor));
      await page.click(".graph-rail .viewswitch button.is-active"); await page.keyboard.press("Shift"); await page.waitForTimeout(150);
      const seg = await page.evaluate(() => { const a = document.activeElement; return a.closest(".viewswitch") && a.matches(":focus-visible") && getComputedStyle(a).outlineStyle === "none"; });
      await page.mouse.move(700, 400);

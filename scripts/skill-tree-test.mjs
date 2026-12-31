@@ -7,6 +7,7 @@ import { chromium } from "playwright";
 import sharp from "sharp";
 import fs from "node:fs";
 import { NODES, NODE, AGENTS, SKILL_OF, isAbility, withNeeds } from "../lib/skills.ts";
+import { DEFINITIONS } from "../lib/skill-defs.ts";
 import { PLACE } from "../lib/skill-space.ts";
 const BASE = process.argv[2] ?? "http://localhost:4400", OUT = process.argv[3];
 let bad = 0;
@@ -21,6 +22,8 @@ ok("nothing rests on what comes after it", NODES.every((n) => n.needs.every((x) 
 ok("nothing rests on itself", NODES.every((n) => !withNeeds(n.needs).has(n.id)));
 ok("a combination joins two skills or more", NODES.filter((n) => n.kind === "combination").every((n) => new Set(n.needs.map((x) => SKILL_OF[x])).size > 1), NODES.filter((n) => n.kind === "combination" && new Set(n.needs.map((x) => SKILL_OF[x])).size < 2).map((n) => n.id));
 ok("everything has a place, and room", NODES.every((n) => PLACE.get(n.id)?.every(Number.isFinite)));
+const OPEN = NODES.some((n) => n.stage > 0); // the time switch and the plan are only there while something is unbuilt
+ok("every ability says how it works, and has words to try", NODES.filter((n) => isAbility(n.id)).every((n) => DEFINITIONS[n.id]?.does.length > 0 && (n.tool !== "use_ability" || n.say)), NODES.filter((n) => isAbility(n.id) && !DEFINITIONS[n.id]).map((n) => n.id));
 const count = [0, 1, 2].map((s) => NODES.filter((n) => isAbility(n.id) && n.stage === s).length); console.log("     now, next, later:", count.join(", "));
 
 /* the page */
@@ -41,8 +44,8 @@ await Promise.all([["dark", 1500, 940], ["light", 1500, 940], ["phone", 390, 844
   const h4 = () => side.locator("h4").innerText(), row = (n) => side.locator(".skt-row", { hasText: n }).first(), stat = (n) => side.locator(".skt-stat", { hasText: n }).first();
   const now = await ink(); ok(v + ": it is drawn", now > 1000, now);
   const pills = await t.locator(".skt-pill").evaluateAll((l) => l.map((e) => [e.textContent, +e.style.opacity])); ok(v + ": all four skills are named", pills.length === 4 && pills.every((x) => x[1] > 0.25), pills);
-  await btn("Later").click(); await p.waitForTimeout(2200); const all = await ink(); await shot("2-later");
-  ok(v + ": Later shows more than Now", all > now, [now, all]);
+  if (OPEN) { await btn("Later").click(); await p.waitForTimeout(2200); const all = await ink(); await shot("2-later");
+  ok(v + ": Later shows more than Now", all > now, [now, all]); } else ok(v + ": with everything built there is no time switch and no plan", await btn("Later").count() === 0 && await btn(/^My plan/).count() === 0);
   await p.locator(".skt-names").focus(); await p.keyboard.press("ArrowUp"); await p.waitForTimeout(1800); await shot("3-curate");
   ok(v + ": the arrows start at Curate", await h4() === "Curate", await h4());
   await row("Sort the canvas").click(); await p.waitForTimeout(700);
@@ -52,20 +55,21 @@ await Promise.all([["dark", 1500, 940], ["light", 1500, 940], ["phone", 390, 844
   await btn("Collapse the panel").click(); await p.waitForTimeout(500); const low = (await side.boundingBox()).height; await btn("Expand the panel").click(); await p.waitForTimeout(500);
   ok(v + ": the panel folds and opens", low === 50 && (await side.boundingBox()).height > 200, low);
   /* a plan brings what it builds on, and gives it back */
-  await row("Set the pace").click(); await p.waitForTimeout(700);
+  await row("Set the pace").click(); await p.waitForTimeout(700); if (!OPEN) { await shot("4-ability"); ok(v + ": an ability says how it works and what it rests on", /Works now[\s\S]*use_ability[\s\S]*Try[\s\S]*Put in sequence/.test(await side.innerText()) && /When to use it/.test(await side.innerText()), await side.innerText()); await btn("Atlas").click(); await p.waitForTimeout(400); }
+  if (OPEN) {
   await btn("Add to plan").click(); await p.waitForTimeout(300); await shot("4-planned");
   const planned = async () => JSON.parse(await p.evaluate(() => localStorage.getItem("atlas-skill-plan") ?? "[]")).sort().join();
   ok(v + ": adding one adds what it builds on", await planned() === "pace,sequence", await planned());
   await btn("Atlas").click(); await btn(/^My plan/).click(); await p.waitForTimeout(700); await shot("5-plan");
   await btn("Remove Put in sequence").click(); ok(v + ": removing one removes what rested on it", await planned() === "", await planned());
   await btn("Undo").click(); ok(v + ": undo brings both back", await planned() === "pace,sequence", await planned());
-  await btn("Undo").click(); ok(v + ": and undo again empties it", await planned() === ""); await btn("Redo").click();
+  await btn("Undo").click(); ok(v + ": and undo again empties it", await planned() === ""); await btn("Redo").click(); }
   await btn("Critic").click(); await p.waitForTimeout(1200); await shot("6-critic");
-  ok(v + ": an agent shows its skills, and can be planned", await h4() === "Critic" && await btn("Add to my plan").count() === 1 && await side.locator(".skt-stat").count() > 0);
+  ok(v + ": an agent shows its skills, and can be planned", await h4() === "Critic" && await btn("Add to my plan").count() === (OPEN ? 1 : 0) && await side.locator(".skt-stat").count() > 0);
   await p.keyboard.press("Escape"); ok(v + ": Escape goes back to Atlas", await h4() === "Atlas");
   await btn("Full screen").click(); await p.waitForTimeout(1500); await shot("7-full");
   ok(v + ": full screen covers everything", await p.evaluate(() => { const r = document.querySelector(".skt").getBoundingClientRect(); return r.left === 0 && r.top === 0 && r.width === innerWidth && r.height === innerHeight && [[5, 5], [5, innerHeight / 2], [innerWidth - 5, innerHeight - 5]].every(([x, y]) => document.elementFromPoint(x, y)?.closest(".skt")); }));
-  ok(v + ": light and dark sits left of Full screen, and there is no List", await t.locator(".skt-bar").nth(1).evaluate((e) => [...e.children].map((x) => x.className.split(" ")[0] || x.textContent).join()) === "theme-switch,Close" && await btn("List").count() === 0);
+  ok(v + ": light and dark sits left of Full screen, and there is no List", await t.locator(".skt-top .skt-bar").last().evaluate((e) => [...e.children].map((x) => x.className.split(" ")[0] || x.textContent).join()) === "theme-switch,Close" && await btn("List").count() === 0);
   const theme = () => p.evaluate(() => document.documentElement.dataset.theme), was = await theme(), other = was === "dark" ? "light" : "dark";
   await btn("Switch to " + other + " mode").click(); await p.waitForTimeout(900); await shot("8-flipped");
   ok(v + ": it changes the page, and every toggle on it agrees", await theme() === other && await p.locator(".theme-switch").evaluateAll((l, w) => l.every((x) => x.ariaLabel === "Switch to " + w + " mode" && !x.classList.contains("is-rolling")), was));

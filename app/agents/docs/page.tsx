@@ -7,7 +7,7 @@ import { IconArrowLeft } from "@/components/icons";
 import { COMMANDS } from "@/lib/commands";
 import { IS_HOSTED_READ_ONLY, REPO_URL } from "@/lib/runtime";
 import SkillTree from "@/components/SkillTree";
-import { SKILLS } from "@/lib/skills";
+import { NODES, SKILLS } from "@/lib/skills";
 
 /*
   How the agents work, for the person using them. Reached from the foot of
@@ -37,10 +37,8 @@ const STEPS: [string, string][] = [
 
 const TREE: [string, string][] = [
   ["Pills", "The four skills are solid. What is in them is smaller and paler. Press any of them."],
-  ["Now, Next, Later", "What works today, then what could grow from it."],
-  ["The panel", "How many abilities work, what each one does and what it is built on. For those written out so far, also when to use it and its limits. The arrow folds it away."],
+  ["The panel", "What each ability does, when to use it, its limits, and what it is built on. “Try” puts a request for it in the chat. The arrow folds it away."],
   ["Agents", "Atlas is the one that exists. Press Archivist, Historian, Curator or Critic to see the skills each would use."],
-  ["My plan", "Add something that isn’t built, and what it rests on comes too. It stays in this browser and changes nothing in Atlas."],
   ["Moving", "Drag to turn. Use + and −, or the arrow keys. Type “/skills” in the chat to open it there."],
 ];
 
@@ -120,6 +118,14 @@ const TOOLS: [string, string, string, "Canvas" | "Nothing" | "Asks first"][] = [
   ["open_picker", "Curate", "Opens a searchable list of one category", "Nothing"],
   ["search_outside", "Research", "Searches the connected sources; colour and light are measured from each picture", "Nothing"],
   ["propose_folder", "File", "Stages a folder for you to accept", "Asks first"],
+  ["use_ability", "All four", "Does one of the larger jobs: an essay, a wall, a contact sheet, a check of the records", "Canvas"],
+];
+
+const ABLE = NODES.filter((n) => n.kind === "capability"), JOINED = NODES.filter((n) => n.kind === "combination");
+/* the larger jobs, straight from the list the agent uses */
+const JOBS: [string, string, { say?: string; name: string; does: string; full?: boolean }[]][] = [
+  ["Together", "What takes more than one skill.", JOINED],
+  ...SKILLS.map((s): [string, string, { say?: string; name: string; does: string; full?: boolean }[]] => [s.name, s.does, s.areas.flatMap((a) => a.caps).filter((c) => c.tool === "use_ability")]),
 ];
 
 const FULL_BUILD = new Set(["/tag", "/save"]);
@@ -152,11 +158,11 @@ export default function AgentDocsPage() {
 
               <section id="tree">
                 <h3>The skill tree</h3>
-                <p>Everything Atlas can do, and what could grow from it. A solid dot works now, a circled dot is next, and a hollow one is later. Press a skill to see what is in it, and an ability to see how it works.</p>
+                <p>Everything Atlas can do: {ABLE.length} abilities in four skills, and {JOINED.length} things that take more than one skill. Press a skill to see what is in it, and an ability to see how it works.</p>
                 <SkillTree readOnly={ro} />
                 <h4>How to read it</h4>
                 <ul className="docs__limits">{TREE.map(([t, x]) => <li key={t}><b>{t}.</b> {x}</li>)}</ul>
-                <p className="docs__after">Museums describe a curator’s work as <a href="https://www.aam-us.org/2023/06/21/curator-core-competencies/" target="_blank" rel="noreferrer noopener">preservation, research and communication</a>. Atlas is strongest at finding, sorting and recording. Interpreting and presenting, the part most people mean by curating, is still to build.</p>
+                <p className="docs__after">Museums describe a curator’s work as <a href="https://www.aam-us.org/2023/06/21/curator-core-competencies/" target="_blank" rel="noreferrer noopener">preservation, research and communication</a>. Atlas does all three. It is surest where code can check the answer, as in counts, dates, copies and references. A theme or a critique is a reading: a place to start, not the last word.</p>
               </section>
 
               <section id="growing">
@@ -235,6 +241,17 @@ export default function AgentDocsPage() {
                     ))}
                   </tbody>
                 </table>
+                <h4>Larger jobs</h4>
+                <p>Each makes a card under the answer, with its next steps on it. Say “these” for what is showing, or name a subject and Atlas finds the images itself. “/make” and “/check” list the common ones.</p>
+                {JOBS.map(([name, does, list]) => (
+                  <details key={name} className="docs__jobs" open={name === "Together"}>
+                    <summary><b>{name}</b><span>{does}</span><i>{list.length}</i></summary>
+                    <table>
+                      <thead><tr><th>Say</th><th>It does</th></tr></thead>
+                      <tbody>{list.map((c) => <tr key={c.name}><td>“{c.say}”{c.full && ro && <Full />}</td><td data-k="It does">{c.does}</td></tr>)}</tbody>
+                    </table>
+                  </details>
+                ))}
               </section>
 
               <section id="tools">
@@ -267,7 +284,10 @@ export default function AgentDocsPage() {
                 <ul className="docs__limits">
                   {ro && <li><b>This copy is read-only.</b> Tagging, saving folders, exporting and removing duplicates need the <a href={REPO_URL} target="_blank" rel="noreferrer noopener">full build</a>.</li>}
                   <li><b>Loose descriptions vary.</b> “Lonely figures at night” can return a different set each time. A name, a keyterm or a category is exact.</li>
-                  <li><b>{ro ? "Your images are matched by colour." : "Your images are matched by look."}</b> {ro ? "They are compared in your browser and not uploaded." : "They are compared here and never join the library."}</li>
+                  <li><b>{ro ? "Your images are matched by colour." : "Your images are matched by look."}</b> {ro ? "They are compared in your browser and not uploaded." : "They are compared here and never join the library."} Ask where one is from, or what it means, and it is sent to the model so it can look.</li>
+                  <li><b>Larger jobs take longer.</b> One that looks at pictures or writes takes from ten seconds to a minute or two.</li>
+                  <li><b>A page is its link.</b> What Atlas makes can open as a page. All of it is inside the link, so nothing is stored and it can’t be taken back once sent.</li>
+                  <li><b>A guide, not proof.</b> Permissions are not legal advice, and a name record can belong to someone else with the same name. Each card says how it was checked.</li>
                   <li><b>Outside sources differ.</b> The Met, the Rijksmuseum, Chicago, Cleveland and Are.na are open. Europeana needs a key and Pinterest needs an account; see <Link href="/agents/connections">Connections</Link>.</li>
                   <li><b>Outside searches start small.</b> Each one shows about 12 finds first. Ask for more to go further.</li>
                 </ul>

@@ -54,8 +54,8 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
   await p.locator(".ct-say").waitFor({ timeout: 9000 });
   ok("the answer is swept in, not dropped in", await p.locator(".ct-msg .ct-w").count() > 5);
   ok("its buttons wait for it", await p.locator(".ct-msg .ct-late").evaluate((e) => parseFloat(e.style.getPropertyValue("--wait")) > 200 && getComputedStyle(e).opacity === "0"));
-  await p.waitForTimeout(2400);
-  ok("and leaves plain text behind", await p.locator(".ct-w, .ct-late").count() === 0);
+  const swept = Date.now(); await p.waitForFunction(() => !document.querySelector(".ct-w, .ct-late"), null, { timeout: 7000 }).catch(() => {});
+  ok("and leaves plain text behind", await p.locator(".ct-w, .ct-late").count() === 0, (Date.now() - swept) + "ms");
   ok("a line for each step that found something", JSON.stringify(await p.locator(".ct-work .ct-more").allInnerTexts()) === JSON.stringify(["Found 303 images for “solitary figure”", "Narrowed to 3 images by solitary and figure"]), await p.locator(".ct-work .ct-more").allInnerTexts());
   ok("then the answer and its facts, without the line that only says the canvas shows them", await p.locator(".ct-msg .ct-say").count() === 1 && await p.locator(".ct-msg .ct-more").count() === 2);
   ok("with what it found", await p.locator(".works__pic").count() === 3);

@@ -25,6 +25,23 @@ sentences all use the same keys.
 | Outside sources | "search the Met for …" | connected sources | light table, refine block | nothing | refine, pull more |
 | File, tag, clean up | `/save`, `/tag`, duplicates | the images showing | proposal card, accept or reject | nothing until you accept | not offered on the read-only copy |
 
+The larger jobs are abilities: one tool for the model (`use_ability`), and the same keys for
+buttons and plain phrases (`ability:<id>`, `ability:<id>:<topic>`, `ability:<id>:@<setting>`).
+
+| Said as | What happens |
+|---|---|
+| "make a visual essay about solitude" | the phrase is known whole (`lib/abilities/say.ts`), so the ability runs at once; no model decides whether to |
+| "turn this into something I can show my students" | the model picks the ability |
+| a button on a card | the next ability, on the same images |
+| `/make`, `/check` | the common ones, to choose from |
+| "where is this from?" with a picture added | the picture itself is sent, at most 1024 px |
+
+Each ability is a function in `lib/abilities/`, listed in `index.ts` under its id from
+`lib/skills.ts`. It hands back a sentence, a **piece** (`types.ts`) and the images to show. One
+component draws every piece, in the chat and on `/show`, where the whole piece travels in the
+link. Nothing is written until a button is pressed: that goes to `/api/abilities/save`, which
+the public copy refuses.
+
 ## How a turn reads
 
 Your request is a bubble. Under it one ATLAS holds the whole answer: the task card (one line,
@@ -47,5 +64,7 @@ line by line, and the buttons wait for them (`components/ChatTimeline.tsx`).
    composer steps aside.
 
 Checked by `scripts/task-map-test.mjs` (sentences and every artist's name) and
-`scripts/task-flows-test.mjs` (the whole flow in a browser). The skill tree has its own,
+`scripts/task-flows-test.mjs` (the whole flow in a browser). The abilities have three:
+`abilities-say-test.ts` (what is said), `abilities-save-test.ts` (every write, on a throwaway
+copy) and `abilities-chat-test.mjs` (the cards and the page, in a browser). The skill tree has its own,
 `scripts/skill-tree-test.mjs`.
