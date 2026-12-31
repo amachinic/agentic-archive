@@ -31,7 +31,7 @@ for (const [name, w, h, scheme] of [["dark", 1500, 940, "dark"], ["light", 1500,
 
   ok("a page about water", await ask("make a page about water")); ok("it fits", await fits());
   ok("its pictures load", await card().evaluate(async (c) => { const im = [...c.querySelectorAll("img")]; await Promise.all(im.map((i) => { i.loading = "eager"; return i.decode().catch(() => {}); })); return im.length > 3 && im.every((i) => i.naturalWidth > 0); }));
-  ok("the canvas shows the same images", (await p.locator(".pill--static").first().innerText()).startsWith("38"), await p.locator(".pill--static").first().innerText());
+  ok("the canvas shows the same images", parseInt(await p.locator(".pill--static").first().innerText()) === parseInt((await p.locator(".ct-say").last().innerText()).match(/\d+/)?.[0]), await p.locator(".pill--static").first().innerText());
   ok("the answer is in view above the card", await p.evaluate(() => { const s = document.querySelector(".chatscroll").getBoundingClientRect(), a = [...document.querySelectorAll(".ct-say")].at(-1).getBoundingClientRect(); return a.top >= s.top - 1 && a.bottom <= s.bottom; }));
   await shot("2-page");
   const pop = ctx.waitForEvent("page"); await card().getByRole("button", { name: "Open the page" }).click(); const page = await pop; const perr = []; page.on("pageerror", (e) => perr.push(e.message));
