@@ -7,6 +7,8 @@ export const COMMANDS = [
   { cmd: "/tags", key: "tags", label: "List the tags", hint: "every keyterm on the field, by kind", arch: "curate" },
   { cmd: "/sort", key: "sort", label: "Sort the canvas", hint: "by colour, light, period or kind", arch: "curate" },
   { cmd: "/tag", key: "tag", label: "Tag my new images", hint: "keyterms for the un-analyzed", arch: "catalogue" },
+  { cmd: "/make", key: "make", label: "Make something", hint: "an essay, a show, a wall, a sheet, a page", arch: "curate" },
+  { cmd: "/check", key: "check", label: "Check the records", hint: "doubts, names, permissions, files", arch: "catalogue" },
   { cmd: "/save", key: "save", label: "Save a folder", hint: "keep digital, mirror to disk, or both", arch: "file" },
   { cmd: "/skills", key: "tree", label: "Skill tree", hint: "what Atlas can do, and what could come next", arch: "atlas" },
   { cmd: "/ledger", key: "timeline", label: "Ledger", hint: "everything done, in order", arch: "atlas" },

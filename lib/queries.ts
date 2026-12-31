@@ -28,6 +28,8 @@ export type ImageRow = {
   prompt_text: string | null;
   ai_title: string | null;
   ai_description: string | null;
+  /* written by the alt ability, for someone who can't see the picture */
+  alt_text?: string | null; alt_long?: string | null; credit_url?: string | null;
   artist: string | null;
   /** the image's artist keyterms, joined; set by listImages only */
   artist_terms?: string | null;
@@ -46,6 +48,14 @@ function hydrate(r: RawImage): ImageRow {
 const IMG_COLS =
   "id, filename, width, height, format, bytes, palette, dominant_hex, luma, chroma, phash, " +
   "prompt_text, ai_title, ai_description, artist, rating, flagged, note, created_at";
+
+/* the public copy is opened read-only and may predate these three */
+let cols: string | null = null;
+function imgCols(): string {
+  if (cols) return cols;
+  const has = new Set((db().prepare("PRAGMA table_info(images)").all() as { name: string }[]).map((c) => c.name));
+  return (cols = [IMG_COLS, ...["alt_text", "alt_long", "credit_url"].filter((c) => has.has(c))].join(", "));
+}
 
 export type LibraryFilter = {
   collectionId?: number;
@@ -109,7 +119,7 @@ export function listImages(f: LibraryFilter = {}): { rows: ImageRow[]; total: nu
 
   const total = (conn.prepare("SELECT COUNT(*) AS n FROM images" + whereSql).get(...params) as { n: number }).n;
   const rows = (conn
-    .prepare("SELECT " + IMG_COLS + " FROM images" + whereSql + " ORDER BY " + order + " LIMIT ? OFFSET ?")
+    .prepare("SELECT " + imgCols() + " FROM images" + whereSql + " ORDER BY " + order + " LIMIT ? OFFSET ?")
     .all(...params, f.limit ?? 120, f.offset ?? 0) as RawImage[]).map(hydrate);
 
   /* Artists live as keyterms (kind "artist"), not in images.artist, which no
@@ -133,7 +143,7 @@ export function getImage(id: number) {
   if (IS_HOSTED_DEMO) return demoGetImage(id);
   const conn = db();
   const raw = conn.prepare(
-    "SELECT " + IMG_COLS + ", source_path, sha256, gen_meta, ai_analysis, ai_model, ai_at FROM images WHERE id = ?"
+    "SELECT " + imgCols() + ", source_path, sha256, gen_meta, ai_analysis, ai_model, ai_at FROM images WHERE id = ?"
   ).get(id) as (RawImage & { source_path: string | null; sha256: string; gen_meta: string | null; ai_analysis: string | null; ai_model: string | null; ai_at: number | null }) | undefined;
   if (!raw) return null;
 
@@ -152,7 +162,7 @@ export function getImage(id: number) {
 
   const simRows = similar.length
     ? (conn.prepare(
-        "SELECT " + IMG_COLS + " FROM images WHERE id IN (" + similar.map(() => "?").join(",") + ")"
+        "SELECT " + imgCols() + " FROM images WHERE id IN (" + similar.map(() => "?").join(",") + ")"
       ).all(...similar.map((s) => s.other_id)) as RawImage[]).map(hydrate)
     : [];
   const simMap = new Map(simRows.map((r) => [r.id, r]));

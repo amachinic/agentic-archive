@@ -204,6 +204,21 @@ function migrate(conn: DatabaseSync) {
       image_id INTEGER REFERENCES images(id) ON DELETE SET NULL,
       detail   TEXT                     -- small JSON: counts, names, evidence
     );
+    /* what may be shown, where, and until when (File > Track permissions) */
+    CREATE TABLE IF NOT EXISTS rights (
+      image_id  INTEGER PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE,
+      status    TEXT NOT NULL,          -- 'open' | 'allowed' | 'ask' | 'no'
+      licence   TEXT,
+      holder    TEXT,
+      place     TEXT,                   -- where it may be shown; null is anywhere
+      until     TEXT,                   -- YYYY-MM-DD; null is no end date
+      source    TEXT,
+      at        INTEGER NOT NULL
+    );
+    /* each artist's public name record (Catalogue > Use shared artist records) */
+    CREATE TABLE IF NOT EXISTS authorities (
+      name TEXT PRIMARY KEY, qid TEXT NOT NULL, label TEXT NOT NULL, ulan TEXT, viaf TEXT, at INTEGER NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS idx_events_at    ON events(at);
     CREATE INDEX IF NOT EXISTS idx_events_image ON events(image_id);
   `);
@@ -217,6 +232,9 @@ function migrate(conn: DatabaseSync) {
     "ALTER TABLE images ADD COLUMN artist_at INTEGER",    // identification marker
     // what the source said about itself on the probe that connected it
     "ALTER TABLE connections ADD COLUMN detail TEXT",
+    "ALTER TABLE images ADD COLUMN alt_text TEXT",        // for someone who can't see it
+    "ALTER TABLE images ADD COLUMN alt_long TEXT",
+    "ALTER TABLE images ADD COLUMN credit_url TEXT",      // where a museum find came from
   ]) {
     try { conn.exec(ddl); } catch { /* already there */ }
   }

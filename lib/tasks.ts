@@ -18,9 +18,12 @@
     within:<term>                   what is showing, narrowed further
     like:<id>                       what looks like this image
     sort-*, tags, filter, post-release
+    ability:<id>[:<topic>]          one of the abilities (lib/abilities/say.ts)
 
   The full map, with what each task reads and changes, is docs/task-map.md.
 */
+
+import { sayAbility } from "./abilities/say";
 
 export type Term = { name: string; kind: string; count: number };
 export type TaskCtx = {
@@ -72,8 +75,12 @@ const LEAD = /^(?:please|can you|could you|can i|i want to|i would like to|i'd l
 
 export function resolveTask(text: string, ctx: TaskCtx): string | null {
   let t = fold(text).replace(/[?.!]+$/, "").replace(/,? please$/, "").trim();
+  const whole = t;
   while (LEAD.test(t)) t = t.replace(LEAD, "");
-  if (!t || t.split(" ").length > 9) return null;
+  if (!t || t.split(" ").length > 24) return null;
+  const able = sayAbility(t) ?? sayAbility(whole);
+  if (able) return able;
+  if (t.split(" ").length > 9) return null;
 
   /* ---- the image in hand ---- */
   if (ctx.selected) {
