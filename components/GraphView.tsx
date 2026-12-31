@@ -38,6 +38,10 @@ import dynamic from "next/dynamic";
 import { resolveTask } from "@/lib/tasks";
 import type { PixMode } from "./ArchetypePix";
 import type { ChatMsg } from "@/lib/vision";
+import { abilityFace, parseKey } from "@/lib/abilities/say";
+import { pack } from "@/lib/abilities/pack";
+import type { Act, Piece as PieceData } from "@/lib/abilities/types";
+import Piece, { type Marks } from "./Piece";
 
 export type Keyterm = { id: number; name: string; kind: string; count: number };
 
@@ -107,6 +111,8 @@ type ThreadItem =
   | { type: "head"; what: string; status: "running" | "done"; plan?: string[]; at?: number; end?: number }
   | { type: "proposal"; name: string; note: string; ids: number[]; exists?: boolean; status: "pending" | "accepted" | "rejected" | "superseded" }
   | { type: "ctas"; options: CtaOpt[]; picked: string | null }
+  /* what an ability made, drawn by components/Piece.tsx */
+  | { type: "piece"; piece: PieceData }
   /* the durable ledger (events table) rides in with the block, read once
      when History is asked for; the session list is rendered live */
   | { type: "timeline"; archive?: LedgerRow[] }
@@ -144,6 +150,8 @@ type Candidate = {
 type CanvasState = { promptIds: number[] | null; fieldSort: FieldSortMode | null; filterTags: string[]; search: string };
 type CtaOpt = { key: string; label: string; sub?: string };
 type LedgerRow = { t: string; who: string; what: string };
+/* one ability, asked for by a button or a plain phrase */
+type AbilityAsk = { id: string; args: Record<string, unknown>; picture?: string; files?: Attached[] };
 type Action = { kind: "cta"; key: string; label: string } | { kind: "prompt"; text: string };
 
 /* A ledger event, spoken. The table keeps agent · action · a small JSON of
@@ -221,6 +229,12 @@ const TOOL_META: Record<string, { who: string; mode: PixMode; task: string; done
   compare_image: { who: "curate", mode: "forms", task: "comparing it with the archive", done: "compared it with the archive" },
   remove_duplicates: { who: "catalogue", mode: "scan", task: "removing the lesser copies", done: "removed the lesser copies" },
 };
+/* an ability speaks under its own name and its skill's ident */
+const toolMeta = (tool: string): { who: string; mode: PixMode; task: string; done: string } | undefined => {
+  if (!tool.startsWith("ability:")) return TOOL_META[tool];
+  const f = abilityFace(tool.slice(8));
+  return { who: f.who, mode: f.mode, task: f.name.toLowerCase(), done: f.name.toLowerCase() };
+};
 /* the verb each capability performs, drawn rather than spelled */
 type IconFn = (p: React.SVGProps<SVGSVGElement>) => React.ReactElement;
 const CTA_ICON: Record<string, IconFn> = {
@@ -233,13 +247,15 @@ const CTA_ICON: Record<string, IconFn> = {
   "post-save": IconFolder, "post-release": IconRefresh,
   "save-new": IconPlus, "save-existing": IconFolder, "save-local": IconDrive,
   filter: IconTag, tags: IconTag, dedupe: IconCheck, "dedupe-go": IconTrash, skills: IconAgent,
-  "go-analyze": IconSparkle,
+  "go-analyze": IconSparkle, make: IconSparkle, check: IconCheck,
 };
+const ABILITY_ICON: Record<string, IconFn> = { forms: IconSparkle, seek: IconSearch, scan: IconTag, drop: IconFolder };
 const ctaIcon = (key: string): IconFn | null =>
   key.startsWith("folder:") || key.startsWith("into:") ? IconFolder
     : key.startsWith("disk:") ? IconDrive
     : /^(?:pick|only|within):/.test(key) ? (key.startsWith("pick:artist") ? IconAgent : IconTag)
     : key.startsWith("like:") ? IconSparkle
+    : key.startsWith("ability:") ? ABILITY_ICON[abilityFace(key.split(":")[1]).mode]
     : key.startsWith("outside:") ? IconSearch
     : key.startsWith("whole:") ? IconSearch
     : key === "lift" ? IconRefresh
@@ -262,25 +278,37 @@ const CTA_META: Record<string, CtaOpt> = {
   "save-local": { key: "save-local", label: "Save to a local folder", sub: "file" },
   skills: { key: "skills", label: "Other agent skills", sub: "atlas" },
 };
-const HOME_CTAS: CtaOpt[] = [CTA_META.find, CTA_META.artists, CTA_META.filter, CTA_META.sort, CTA_META.save, CTA_META.tag, CTA_META.skills];
+const can = (id: string, label?: string, sub?: string): CtaOpt => ({ key: "ability:" + id, label: label ?? abilityFace(id).name, ...(sub ? { sub } : {}) });
+const MAKE: CtaOpt = { key: "make", label: "Make something", sub: "curate" }, CHECK: CtaOpt = { key: "check", label: "Check the records", sub: "catalogue" };
+const HOME_CTAS: CtaOpt[] = [CTA_META.find, CTA_META.artists, CTA_META.filter, MAKE, can("gaps"), CTA_META.sort, CTA_META.save, CTA_META.tag, CHECK, CTA_META.skills];
 /* The hosted archive reads. The agent runs there, so finding is offered and so
    is everything the field does on its own. What is not offered is what writes:
    tag changes the archive and save files a folder, and both are refused by the
    middleware, so putting them here would be offering a 403. */
-const READ_ONLY_CTAS: CtaOpt[] = [CTA_META.find, CTA_META.artists, CTA_META.filter, CTA_META.sort, CTA_META.skills];
+const READ_ONLY_CTAS: CtaOpt[] = [CTA_META.find, CTA_META.artists, CTA_META.filter, MAKE, can("gaps"), CTA_META.sort, CHECK, CTA_META.skills];
 
 /* everything Atlas can actually do today, under the skill it belongs to */
-const SKILLS: { arch: string; note: string; keys: string[] }[] = [
-  { arch: "Catalogue", note: "name what things are", keys: ["tag", "dedupe", "timeline"] },
-  { arch: "Curate", note: "choose what belongs together", keys: ["find", "artists", "filter", "tags", "sort", "post-release"] },
-  { arch: "Research", note: "look beyond the archive", keys: ["museums"] },
-  { arch: "File", note: "put things where they live", keys: ["save-new", "save-existing", "save-local"] },
+const SKILLS: { arch: string; note: string; keys: string[]; able: string[] }[] = [
+  { arch: "Catalogue", note: "name what things are", keys: ["tag", "dedupe", "timeline"], able: ["alt", "doubt", "authority", "relate", "grow"] },
+  { arch: "Curate", note: "choose what belongs together", keys: ["find", "artists", "filter", "tags", "sort", "post-release"], able: ["theme", "sequence", "critique", "walltext", "wall", "gaps"] },
+  { arch: "Research", note: "look beyond the archive", keys: ["museums"], able: ["fromimage", "maker", "provenance", "symbols", "movement", "citations"] },
+  { arch: "File", note: "put things where they live", keys: ["save-new", "save-existing", "save-local"], able: ["sheet", "publish", "rights"] },
+  { arch: "Together", note: "what the skills make when they meet", keys: [], able: ["essay", "exhibition", "fillgap", "influencemap", "attribution", "taste"] },
 ];
+
+/* where the chat comes to rest: its end, or, when a card is taller than the
+   panel, the start of the answer the card belongs to */
+function restOf(scroll: HTMLElement): number {
+  const end = scroll.scrollHeight - scroll.clientHeight, turn = [...scroll.querySelectorAll(".ct-turn")].at(-1);
+  const say = turn?.querySelector(".pc") ? [...turn.querySelectorAll(".ct-msg")].at(-1) : null;
+  return say ? Math.min(end, say.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop - 16) : end;
+}
 
 /* opened from the skills list; a page that never opens it never loads it */
 const SkillTree = dynamic(() => import("./SkillTree"), { ssr: false });
 
-type FieldSortMode = "colour" | "light" | "period" | "kind";
+/* sequence: the order the set arrived in, laid out as a grid to read */
+type FieldSortMode = "colour" | "light" | "period" | "kind" | "sequence";
 const KIND_ORDER = ["artist", "work", "carrier", "period", "style", "subject", "mood", "color", "material", "process", "format", "medium", "tag"] as const;
 const KIND_LABEL: Record<string, string> = {
   artist: "Artist", work: "Work", carrier: "Carrier", period: "Period", style: "Style", subject: "Subject", mood: "Mood",
@@ -439,6 +467,7 @@ const PERIOD_RANK = new Map(TAXONOMY.period.map((p, i) => [p, i]));
 const WORK_RANK = new Map(TAXONOMY.work.map((w, i) => [w, i]));
 
 function sortKey(n: { hex: string; tags: string[] }, mode: FieldSortMode): number {
+  if (mode === "sequence") return 0; // the sort is stable, so the given order stands
   const c = oklch(n.hex);
   const L = c ? c.L : 0.5;
   if (mode === "light") return L;
@@ -765,11 +794,11 @@ function TaskTurn({ head, tools }: { head: HeadItem | null; tools: ToolItem[] })
      steps the one about to start; "writing the reply" only once every
      planned step is done */
   const cur = running?.tool ?? (live && done < plan.length ? plan[done] : undefined);
-  const rm = cur ? TOOL_META[cur] : undefined;
+  const rm = cur ? toolMeta(cur) : undefined;
   const last = tools[tools.length - 1];
   const stalled = !!head && head.status === "done" && head.what === "stalled";
   const pct = live ? Math.min(1, (done + (running ? 0.5 : 0)) / total) : 1;
-  const whos = [...new Set(tools.map((t) => TOOL_META[t.tool]?.who ?? "atlas"))];
+  const whos = [...new Set(tools.map((t) => toolMeta(t.tool)?.who ?? "atlas"))];
   const spent = head ? took(head.at, head.end) : took(tools[0]?.at, last?.end);
   const rows = live ? total : tools.length;
 
@@ -797,10 +826,10 @@ function TaskTurn({ head, tools }: { head: HeadItem | null; tools: ToolItem[] })
             <>
               {stalled
                 ? <ToolCheck running={false} rest settled size={13} />
-                : <ToolCheck running={false} mode={last ? TOOL_META[last.tool]?.mode : undefined} settled={settledAt(head?.end ?? last?.end)} size={13} />}
+                : <ToolCheck running={false} mode={last ? toolMeta(last.tool)?.mode : undefined} settled={settledAt(head?.end ?? last?.end)} size={13} />}
               <span className="agent-task__who">{whos.join(" · ")}</span>
               <span className="agent-task__txt ct-swap">
-                {stalled ? "stalled" : head?.what === "stopped" ? "stopped" : tools.length === 1 ? (TOOL_META[tools[0].tool]?.done ?? tools[0].tool) : tools.length + " steps"}
+                {stalled ? "stalled" : head?.what === "stopped" ? "stopped" : tools.length === 1 ? (toolMeta(tools[0].tool)?.done ?? tools[0].tool) : tools.length + " steps"}
               </span>
               {spent && <span className="agent-task__n">{spent}</span>}
             </>
@@ -812,7 +841,7 @@ function TaskTurn({ head, tools }: { head: HeadItem | null; tools: ToolItem[] })
             {Array.from({ length: rows }, (_, k) => {
               const t = tools[k];
               const name = t ? t.tool : plan[k];
-              const m = TOOL_META[name];
+              const m = toolMeta(name);
               const st = !t ? "todo" : t.status === "running" ? "run" : "done";
               const time = t ? took(t.at, t.end) : null;
               return (
@@ -1518,7 +1547,8 @@ export default function GraphView({
   /* the conversation keeps its newest message in view, like the analysis chat */
   useEffect(() => {
     if (!conversationCollapsed) {
-      threadEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      const sc = threadEndRef.current?.closest<HTMLElement>(".chatscroll");
+      sc?.scrollTo({ top: restOf(sc), behavior: "smooth" });
     }
   }, [thread, promptBusy, conversationCollapsed]);
 
@@ -2175,6 +2205,7 @@ export default function GraphView({
       .map((i) => ({ role: i.role, content: i.content }));
 
   const fmtDetail = (tool: string, args: Record<string, unknown>): string => {
+    if (tool.startsWith("ability:")) return String(args.detail ?? "");
     if (tool === "search_library") return "“" + String(args.query ?? "") + "”";
     if (tool === "filter_by_terms") return (Array.isArray(args.terms) ? args.terms.join(args.match === "any" ? " or " : " and ") : "");
     if (tool === "open_picker") return String(args.kind ?? "");
@@ -2195,6 +2226,7 @@ export default function GraphView({
     let r: Record<string, unknown>;
     try { r = JSON.parse(raw); } catch { return { text: "done", miss: false }; }
     const unknown = Array.isArray(r.unknown) && r.unknown.length ? "; " + r.unknown.map((u) => "“" + u + "”").join(", ") + (r.unknown.length === 1 ? " is not a keyterm" : " are not keyterms") : "";
+    if (typeof r.said === "string") return { text: r.said, miss: !!r.miss };
     if (r.listed) return { text: f(r.tags) + " tags on " + im(r.images), miss: false };
     if (r.opened != null) return { text: r.opened ? f(r.choices) + " to choose from" : "nothing filed there", miss: !r.opened };
     if (r.staged != null) return { text: r.staged ? im(r.count) + ", waiting for you" : "nothing to file", miss: !r.staged };
@@ -2260,7 +2292,7 @@ export default function GraphView({
      working, holds ~2s so the work is visible, then resolves into the pixel
      check. The head narrates whatever the row is doing. */
   async function playToolRow(tool: string, detail: string, result: string, found: { miss?: boolean } = {}, holdMs = 700) {
-    const meta = TOOL_META[tool];
+    const meta = toolMeta(tool);
     if (meta) retitleHead(meta.task);
     let index = -1;
     const at = Date.now();
@@ -2514,6 +2546,7 @@ export default function GraphView({
     const by = n > 8 ? splitter(nodes, o.tags.map(kindOf)) : null;
     if (by) out.push({ key: "pick:" + by + ":field", label: "Narrow by " + kindWord(by) });
     if (n > 3) out.push({ key: "sort", label: "Sort these" });
+    if (n > 3 && n <= 80) out.push(can("theme"), can("sequence"));
     if (n > 0 && n <= 12) out.push({ key: "like:set", label: n === 1 ? "Find more like it" : "Find more like these" });
     if (kind === "artist" && historianEnabled() && (connected ?? []).length > 0) out.push({ key: "outside:" + o.term, label: "Look in the museums" });
     if (n > 0) out.push({ key: "save-new", label: n === 1 ? "File it in a folder" : "File these in a folder" });
@@ -2544,7 +2577,8 @@ export default function GraphView({
       const who = raw.nodes.find((n) => n.id === selected)?.tags.find((t) => keyterms.some((k) => k.kind === "artist" && k.name === t));
       if (who) out.push({ key: "only:" + who, label: "More by " + who });
     }
-    if (filterTags.length || promptIds) out.push(CTA_META["post-release"]);
+    if (selected !== null) out.push(can("symbols"), can("fromimage", "Where is this from?"), can("maker", "Check who made it"));
+    if (filterTags.length || promptIds) out.push(CTA_META["post-release"], can("theme"), can("sequence"), can("essay", "Make a visual essay"));
     return [...out, ...(readOnly ? READ_ONLY_CTAS : HOME_CTAS)];
   }, [selected, raw.nodes, keyterms, filterTags, promptIds, readOnly]);
   const pickAt = thread.findLastIndex((x) => x.type === "pick" && !x.picked);
@@ -2555,6 +2589,43 @@ export default function GraphView({
     return { library: tally(pickKind, raw.nodes), field: rest.narrowed ? tally(pickKind, rest.nodes) : null, size: rest.nodes.length };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickKind, raw.nodes, keyterms, filterTags, promptIds, effectiveQ]);
+
+  /* kept and passed: what "Learn your eye" learns from. In this browser only. */
+  const [marks, setMarks] = useState<Marks>({ keep: [], pass: [] }), marksRef = useRef(marks);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("atlas-eye") || "{}"), nums = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is number => Number.isSafeInteger(n)) : []);
+      const was = { keep: nums(v.keep), pass: nums(v.pass) }; marksRef.current = was; setMarks(was);
+    } catch { /* blocked storage */ }
+  }, []);
+  function mark(id: number, keep: boolean) {
+    const was = marksRef.current, off = (keep ? was.keep : was.pass).includes(id), rest = { keep: was.keep.filter((x) => x !== id), pass: was.pass.filter((x) => x !== id) };
+    const now: Marks = off ? rest : keep ? { ...rest, keep: [id, ...rest.keep].slice(0, 400) } : { ...rest, pass: [id, ...rest.pass].slice(0, 400) };
+    marksRef.current = now; setMarks(now);
+    try { localStorage.setItem("atlas-eye", JSON.stringify(now)); } catch { /* blocked storage */ }
+  }
+  const titles = useMemo(() => new Map(raw.nodes.map((n) => [n.id, n.label])), [raw.nodes]);
+  const titleOf = (id: number) => titles.get(id) ?? "";
+  /* what the buttons under a card do */
+  const onPieceAct = (piece: PieceData) => async (a: Act): Promise<string | void> => {
+    if (a.do === "run") { void sendPrompt(a.label, false, undefined, { id: a.ability, args: a.args ?? {} }); return; }
+    if (a.do === "show") { setFilterTags([]); setSearchQ(""); setAppliedQ(""); setPromptIds(a.ids); setFieldSort(a.ordered ? "sequence" : null); return; }
+    if (a.do === "copy") { await navigator.clipboard.writeText(a.text); return "Copied"; }
+    if (a.do === "download") { const l = document.createElement("a"); l.href = URL.createObjectURL(new Blob([a.text], { type: "text/plain" })); l.download = a.name; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 4000); return "Downloaded"; }
+    if (a.do === "sheet") { window.open("/api/sheet?ids=" + (piece.ids ?? []).join(",") + "&title=" + encodeURIComponent(piece.title), "_blank", "noopener"); return; }
+    if (a.do === "page") {
+      /* opened first, filled after: a window opened later is blocked */
+      const w = window.open("about:blank", "_blank"), at = "/show#" + (await pack(piece, titleOf));
+      if (w) { w.opener = null; w.location.replace(new URL(at, location.href).href); } else router.push(at);
+      return;
+    }
+    if (a.op === "merge" && !(await dialogs.confirm({ title: a.label + "?", message: "Every image filed under the other spelling moves to this one. The ledger keeps a record.", confirmLabel: "Merge" }))) return;
+    const res = await fetch("/api/abilities/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: a.op, data: a.data }) }), d = await res.json();
+    if (!res.ok) throw new Error(d.error || "It couldn’t be saved");
+    logLedger("you", a.label.toLowerCase());
+    router.refresh();
+    return d.say || a.done || "Saved.";
+  };
 
   function openInPanel(id: number) {
     setTrail((t) => (selected !== null && selected !== id ? [...t, selected] : t));
@@ -2586,6 +2657,8 @@ export default function GraphView({
     /* these two are questions for the agent, asked for you */
     if (key.startsWith("whole:")) { retireCtas(); void sendPrompt(key.slice(6), true); return; }
     if (key === "tree") { setTreeOpen(true); return; }
+    const able = parseKey(key);
+    if (able) { void sendPrompt(label, false, undefined, able); return; }
     if (key === "museums") { startAsk("search the museums for "); return; }
     if (key.startsWith("outside:")) { retireCtas(); void sendPrompt("Search the museums for " + key.slice(8)); return; }
     pushStep({ kind: "cta", key, label });
@@ -2593,6 +2666,20 @@ export default function GraphView({
     retireCtas();
     if (!atlasEnabled()) { pushAtlas("Atlas is switched off. Turn it on under Agents in the sidebar and I can act again."); return; }
 
+    if (key === "make" || key === "check") {
+      pushAtlas(key === "make"
+        ? (narrowedNow ? "From the " + poolSize + " images showing. What shall I make?" : "What shall I make? I’ll ask what it should be about.")
+        : "What shall I check?");
+      pushCtas(key === "make" ? [
+        can("essay", undefined, "images, an argument, sources"), can("exhibition", undefined, "a case, a wall, a text"),
+        can("wall", undefined, "to scale"), can("walltext", undefined, "an introduction and labels"),
+        can("sheet", "Contact sheet", "a PDF"), can("publish", "A page", "with a link to send"),
+      ] : [
+        can("doubt", "The entries", "what contradicts itself"), can("authority", "The artists’ names", "against public records"),
+        can("rights", "The permissions", "what may be shown"), can("fixity", "The files", "that none has changed"),
+      ]);
+      return;
+    }
     if (key === "find") {
       /* the ways in, with what is behind each; or say it below */
       pushAtlas("What are you after? Describe it below, or start from a list.");
@@ -2635,7 +2722,7 @@ export default function GraphView({
 
     if (key === "sort") {
       if (poolSize < 2) { pushAtlas(poolSize ? "Only one image is showing, so there is nothing to sort." : "Nothing is showing, so there is nothing to sort."); pushCtas([CTA_META["post-release"], CTA_META.find]); return; }
-      pushAtlas("Sort " + (poolSize === raw.nodes.length ? "all " : "the ") + poolSize + " images showing" + (fieldSort ? " (now by " + fieldSort + ")" : "") + " into a grid, top to bottom.");
+      pushAtlas("Sort " + (poolSize === raw.nodes.length ? "all " : "the ") + poolSize + " images showing" + (fieldSort ? (fieldSort === "sequence" ? " (now in sequence)" : " (now by " + fieldSort + ")") : "") + " into a grid, top to bottom.");
       pushCtas([
         { key: "sort-colour", label: "By colour", sub: "greys, then the wheel" },
         { key: "sort-light", label: "By light", sub: "dark → bright" },
@@ -3027,14 +3114,14 @@ export default function GraphView({
 
   /** whole: ask the same thing of the entire library, dropping whatever
       narrows it now (a search that found nothing inside a filter) */
-  async function sendPrompt(override?: string, whole = false, refine?: RefineAsk) {
+  async function sendPrompt(override?: string, whole = false, refine?: RefineAsk, ability?: AbilityAsk) {
     const tagsNow = whole ? [] : filterTags;
     const qNow = whole ? "" : effectiveQ;
     const text = (override ?? draft).trim();
     if (promptBusy) return;
     if (attached && override === undefined) { void sendImage(text, attached); return; }
     if (!text) return;
-    if (text.startsWith("/")) {
+    if (text.startsWith("/") && !ability) {
       setDraft("");
       const head = text.toLowerCase().split(/\s/)[0];
       const cmd = COMMANDS.find((c) => c.cmd.startsWith(head));
@@ -3044,7 +3131,7 @@ export default function GraphView({
     }
     /* a task the map recognises whole goes straight to its component; the
        agent gets everything it does not */
-    const task = refine ? null : resolveTask(text, {
+    const task = refine || ability ? null : resolveTask(text, {
       terms: keyterms, narrowed: narrowedNow,
       selected: selected === null ? null : { id: selected, artist: selectedArtist },
     });
@@ -3054,14 +3141,14 @@ export default function GraphView({
     if (whole) { setFilterTags([]); setPromptIds(null); setSearchQ(""); setAppliedQ(""); }
     retireCtas();
     const history = [...historyOf(thread), { role: "user" as const, content: text }];
-    setThread((t) => [...t, asked(text)]);
+    setThread((t) => [...t, asked(text, ability?.files)]);
     setDraft("");
     if (!atlasEnabled()) {
       setThread((it) => [...it, { type: "msg", role: "assistant", content: "Atlas is switched off. Turn it on under Agents in the sidebar and I can act again." }]);
       return;
     }
     setPromptBusy(true);
-    pushHead("sifting the archive");
+    pushHead(ability ? abilityFace(ability.id).name.toLowerCase() : "sifting the archive");
     const me = ++runRef.current, live = () => me === runRef.current;
     const ctl = new AbortController();
     abortRef.current = ctl;
@@ -3081,6 +3168,9 @@ export default function GraphView({
           continuation: continuationRef.current,
           /* the refine card's settings, run as they stand */
           ...(refine ? { refine } : {}),
+          ...(ability ? { ability: { id: ability.id, args: { ...(ability.id === "taste" ? marksRef.current : {}), ...ability.args } }, ...(ability.picture ? { picture: ability.picture } : {}) } : {}),
+          narrowed: narrowedNow && !whole,
+          table: (lightTable?.items ?? []).slice(0, 60),
           /* what the table already shows — the identities, not just the
              count, so a pull dedupes against the real table and the number
              the agent quotes is the number the human can see */
@@ -3094,12 +3184,13 @@ export default function GraphView({
       /* the odometer comes back advanced by whatever this turn pulled */
       if (d.continuation && typeof d.continuation === "object") continuationRef.current = d.continuation;
       let ltShown = false;
+      const pieces = (Array.isArray(d.pieces) ? d.pieces : []) as PieceData[], next = (Array.isArray(d.next) ? d.next : []) as CtaOpt[];
       const toolLog = (d.toolLog ?? []) as { tool: string; args: Record<string, unknown>; result: string }[];
       if (toolLog.length) planHead(toolLog.map((t) => t.tool));
       for (const t of toolLog) {
         /* the light table slides out AS the historian's row starts playing,
            so the finds are on the canvas while the work is still visible */
-        if (!ltShown && t.tool === "search_outside" && d.candidates?.items?.length) {
+        if (!ltShown && (t.tool === "search_outside" || t.tool.startsWith("ability:")) && d.candidates?.items?.length) {
           ltShown = true;
           setLightTable((prev) => mergeCandidates(prev, d.candidates));
           setLtOpen(true);
@@ -3107,7 +3198,7 @@ export default function GraphView({
         const r = readResult(t.result);
         await playToolRow(t.tool, fmtDetail(t.tool, t.args), r.text, { miss: r.miss });
         if (!live()) return;
-        logLedger(TOOL_META[t.tool]?.who ?? "curate", t.tool + " " + fmtDetail(t.tool, t.args));
+        logLedger(toolMeta(t.tool)?.who ?? "curate", t.tool + " " + fmtDetail(t.tool, t.args));
       }
       /* Releasing is the one case where the agent hands back NO ids on
          purpose: it is asking the field to stop being narrowed rather than to
@@ -3118,7 +3209,13 @@ export default function GraphView({
       if (d.release) { setPromptIds(null); setFieldSort(null); setFilterTags([]); setSearchQ(""); setAppliedQ(""); }
       /* [] means the agent narrowed to nothing, not "show nothing": the
          field it found nothing in is the field worth keeping on screen */
-      else if (Array.isArray(d.ids) && d.ids.length) setPromptIds(d.ids);
+      else if (Array.isArray(d.ids) && d.ids.length) {
+        setPromptIds(d.ids);
+        /* an ability chose these itself, so nothing else narrows them; and if
+           it put them in an order, the canvas keeps it */
+        if (pieces.length) { setFilterTags([]); setSearchQ(""); setAppliedQ(""); }
+        if (d.ordered) setFieldSort("sequence"); else if (fieldSort === "sequence") setFieldSort(null);
+      }
       if (d.sort) {
         /* "off" is the agent undoing its own grid: the set on the canvas is
            untouched, only the arrangement goes back to the field's own order */
@@ -3145,11 +3242,13 @@ export default function GraphView({
       const tags = d.tagList ? { ids: Array.isArray(d.tagList.ids) ? (d.tagList.ids as number[]) : null } : null;
       /* what it found, as the canvas will show it: standing filters still cut */
       const found = Array.isArray(d.ids) && d.ids.length && !d.release ? (d.ids as number[]) : null;
-      const inView = found ? new Set(setFor(tagsNow, found, qNow).map((n) => n.id)) : null;
+      const inView = found ? new Set((pieces.length ? setFor([], found, "") : setFor(tagsNow, found, qNow)).map((n) => n.id)) : null;
       const works = found ? found.filter((id) => inView!.has(id)) : [];
-      setThread((it) => [...it, { type: "msg", role: "assistant", content: d.reply, ...(tags ? { tags } : works.length ? { works } : {}) }]);
+      setThread((it) => [...it, { type: "msg", role: "assistant", content: d.reply, ...(tags ? { tags } : works.length && !pieces.length ? { works } : {}) }, ...pieces.map((piece): ThreadItem => ({ type: "piece", piece }))]);
       if (tags) logLedger("curate", "opened the tag list");
-      if (d.candidates && Array.isArray(d.candidates.items) && d.candidates.items.length) {
+      if (next.length) pushCtas(next);
+      else if (pieces.length) { if (found) pushCtas([CTA_META["post-release"]]); } // the card carries its own next moves
+      else if (d.candidates && Array.isArray(d.candidates.items) && d.candidates.items.length) {
         /* an outside search's follow-up is a REFINE surface, not generic
            chips: colour, light, period, kinds and platforms, plus the
            human's own words — layered into the next search */
@@ -3263,7 +3362,11 @@ export default function GraphView({
   }
   function rejectProposal(index: number) {
     const p = thread[index];
-    if (p?.type === "proposal") logLedger("you", "rejected “" + p.name + "”");
+    if (p?.type === "proposal") {
+      logLedger("you", "rejected “" + p.name + "”");
+      /* a no is worth keeping: it is part of what Atlas learns your eye from */
+      if (!readOnly) void fetch("/api/abilities/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "reject", data: { name: p.name, ids: p.ids } }) }).catch(() => {});
+    }
     retireCtas();
     setThread((it) => it.map((x, i) => (i === index && x.type === "proposal" ? { ...x, status: "rejected" as const } : x)));
     setThread((it) => [...it, { type: "msg", role: "assistant", content: "Left everything untouched." }]);
@@ -3312,12 +3415,13 @@ export default function GraphView({
     let animating = 0;
     let holdPin = false;
     const pinLoop = () => {
-      if (holdPin && scroll) scroll.scrollTop = scroll.scrollHeight;
+      if (holdPin && scroll) scroll.scrollTop = restOf(scroll);
       if (animating > 0) requestAnimationFrame(pinLoop);
       else holdPin = false;
     };
-    const beginAnim = () => {
-      const nearBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 60;
+    /* a card opened further by its reader grows where it is */
+    const beginAnim = (card = false) => {
+      const nearBottom = !card && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 60;
       if (animating === 0) {
         holdPin = nearBottom;
         animating++;
@@ -3349,7 +3453,7 @@ export default function GraphView({
         known.set(el, h);
         if (prev === undefined || Math.abs(h - prev) < 8) continue;
         el.style.overflow = "clip"; /* hidden would cut the line to the next turn */
-        beginAnim();
+        beginAnim(prev > 60 && !!el.querySelector(".pc"));
         const anim = el.animate(
           [{ height: prev + "px" }, { height: h + "px" }],
           { duration: 200, easing: EASE }
@@ -3576,7 +3680,18 @@ export default function GraphView({
       composerRef.current?.focus();
     } catch (e) { pushAtlas((e instanceof Error ? e.message : "That file could not be read") + "."); }
   }
+  /* the picture itself, small enough to send: for the questions only looking
+     can answer (where is this from, what does it mean) */
+  async function askOfPicture(text: string, img: Attached, id: string, file: File) {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1024 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+    const x = c.getContext("2d")!; x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+    setAttached(null);
+    void sendPrompt(text, false, undefined, { id, args: {}, picture: c.toDataURL("image/jpeg", 0.85), files: [img] });
+  }
   async function sendImage(text: string, img: Attached) {
+    const want = parseKey(resolveTask(text, { terms: [], narrowed: false, selected: null }) ?? "")?.id, held = filesRef.current.get(img.id);
+    if (want && held && ["fromimage", "symbols"].includes(want)) { try { await askOfPicture(text, img, want, held); return; } catch { /* compared by look instead */ } }
     const me = ++runRef.current, live = () => me === runRef.current;
     const said = text || "Find more like this";
     lastQueryRef.current = img.name.replace(/\.\w+$/, "");
@@ -4547,6 +4662,13 @@ export default function GraphView({
                           </div>
                         );
                       }
+                      if (m.type === "piece") {
+                        return (
+                          <Late key={i} fresh={isFresh(m)}>
+                            <Piece piece={m.piece} readOnly={readOnly} busy={promptBusy} titleOf={titleOf} onOpen={(id) => { if (raw.nodes.some((n) => n.id === id)) openInPanel(id); }} onAct={onPieceAct(m.piece)} marks={marks} onMark={mark} />
+                          </Late>
+                        );
+                      }
                       if (m.type === "pick") {
                         if (m.picked || !pickLists || i !== pickAt) return null;
                         const word = kindWord(m.kind);
@@ -4629,8 +4751,8 @@ export default function GraphView({
                                   <b>{grp.arch}</b><span>{grp.note}</span>
                                 </div>
                                 <div className="agent-ctas">
-                                  {grp.keys.map((k) => {
-                                    const o = CTA_META[k];
+                                  {[...grp.keys.map((k) => CTA_META[k]), ...grp.able.map((k) => can(k))].filter((o) => !readOnly || !WRITES.has(o.key)).map((o) => {
+                                    const k = o.key;
                                     return (
                                       <button key={k} className="agent-cta" onClick={() => void dispatchCta(o.key, o.label)}>
                                         <CtaFace opt={o} />

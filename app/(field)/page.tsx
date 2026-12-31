@@ -1,4 +1,5 @@
 import "../library.css";
+import "../piece.css";
 import { listTags, graphData } from "@/lib/queries";
 import { IS_HOSTED_READ_ONLY } from "@/lib/runtime";
 import GraphView, { FIELD_DEFAULTS } from "@/components/GraphView";

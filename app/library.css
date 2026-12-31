@@ -3361,3 +3361,15 @@ body.chat-resizing { cursor: col-resize; user-select: none; }
 .docs__body section > h4 + p { margin: 0 0 14px; max-width: 68ch; }
 .agent-skills__tree { align-self: flex-start; }
 @media (prefers-reduced-motion: reduce) { .skt-side, .skt-side__body, .skt-side__body > div, .skt .skt-round svg { transition: none; animation: none; } }
+
+/* the larger jobs, folded by skill */
+.docs__body h4 + p + .docs__jobs { margin-top: 14px; }
+.docs__jobs { border-top: 1px solid var(--border); }
+.docs__jobs:last-child { border-bottom: 1px solid var(--border); }
+.docs__jobs summary { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 14px; align-items: baseline; padding: 12px 0; cursor: pointer; list-style: none; outline: none; transition: color var(--motion-duration) var(--motion-ease); }
+.docs__jobs summary::-webkit-details-marker { display: none; }
+.docs__jobs summary i { font-style: normal; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.docs__jobs summary:is(:hover, :focus-visible) { color: var(--text-primary); }
+.docs__jobs[open] { padding-bottom: 16px; }
+.docs__jobs[open] table { animation: content-in 260ms var(--motion-ease) both; }
+@media (max-width: 700px) { .docs__jobs summary { grid-template-columns: 84px minmax(0, 1fr) auto; } }

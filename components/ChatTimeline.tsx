@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { abilityFace } from "@/lib/abilities/say";
 import { IconUndo, IconX } from "./icons";
 
 /*
@@ -112,6 +113,7 @@ export function stepLine(row: StepRow): [string, string] | null {
   const d = row.detail.replace(/^“([^“”]*)”$/, "$1"), r = row.result.split(";")[0];
   const n = r.match(/[\d,]+/)?.[0];
   const files = n + (n === "1" ? " file" : " files");
+  if (row.tool.startsWith("ability:")) return [abilityFace(row.tool.slice(8)).name, row.result];
   switch (row.tool) {
     case "search_library": return ["Found", r + " for “" + d + "”"];
     case "filter_by_terms": {

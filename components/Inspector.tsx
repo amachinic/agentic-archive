@@ -194,7 +194,7 @@ export default function Inspector({
       {bar}
       <div>
         <a href={"/api/img/" + img.id + "?full=1"} target="_blank" rel="noreferrer" title="Open original">
-          <img className="inspector__img" src={"/api/img/" + img.id} alt={img.ai_title || img.filename} />
+          <img className="inspector__img" src={"/api/img/" + img.id} alt={img.alt_text || img.ai_title || img.filename} />
         </a>
       </div>
 
@@ -203,6 +203,7 @@ export default function Inspector({
           <h2 className="insp-title">{img.ai_title || img.filename}</h2>
           {img.artist && <span className="mono-xs" style={{ color: "var(--text-secondary)" }}>by {img.artist}</span>}
           {img.ai_description && <p className="insp-desc">{img.ai_description}</p>}
+          {img.credit_url && <a className="mono-xs" href={img.credit_url} target="_blank" rel="noreferrer">Where it came from</a>}
         </div>
 
         <div className="flag-row">

@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AGENTS, LEADS, NODE, NODES, SKILLS, SKILL_OF, STAGES, isAbility, withNeeds, without, type SkillNode, type Stage } from "@/lib/skills";
-import { DEFINITIONS, TRIED } from "@/lib/skill-defs";
+import { DEFINITIONS } from "@/lib/skill-defs";
 import { DEPTH } from "@/lib/skill-space";
 import { areaOf, growGrove, litFor, type Grove } from "@/lib/skill-grove";
 import ThemeToggle from "./ThemeToggle";
@@ -28,6 +28,9 @@ const SKILL = new Map(SKILLS.map((s) => [s.id as string, s]));
 const node = (id: string) => NODE.get(id)!;
 const inside = (id: string) => NODES.filter((n) => n.kind === "capability" && (SKILL_OF[n.id] === id || areaOf(n.id) === id)).sort((a, b) => a.stage - b.stage);
 const working = (l: SkillNode[]) => l.filter((n) => n.stage === 0).length;
+/* while everything here works there is nothing to wait for and nothing to
+   plan: the Now, Next, Later switch and the plan step aside until there is */
+const OPEN = NODES.some((n) => n.stage > 0);
 const COMBOS = NODES.filter((n) => n.kind === "combination");
 const usedIn = (id: string) => COMBOS.filter((c) => c.id !== id && withNeeds([c.id]).has(id));
 /* what it rests on, in an order you could build it: nothing before its own needs, what works first */
@@ -41,7 +44,7 @@ const listed = (l: string[]) => l.join(", ").replace(/, ([^,]*)$/, " and $1");
 
 const Dot = ({ stage }: { stage: Stage }) => <i className={"skt-dot is-" + stage} aria-hidden />;
 const Nums = ({ of }: { of: SkillNode[] }) => (
-  <div className="skt-nums">{STAGES.map((t, i) => <div key={t}><b>{of.filter((n) => n.stage === i).length}</b><span><Dot stage={i as Stage} />{t}</span></div>)}</div>
+  <div className="skt-nums">{STAGES.map((t, i) => (i > 0 && !of.some((n) => n.stage === i) ? null : <div key={t}><b>{of.filter((n) => n.stage === i).length}</b><span><Dot stage={i as Stage} />{t}</span></div>))}</div>
 );
 
 export default function SkillTree({ readOnly, overlay, onTry, onClose }: {
@@ -145,7 +148,7 @@ export default function SkillTree({ readOnly, overlay, onTry, onClose }: {
   );
   const combos = (l: SkillNode[], title: string) => l.length > 0 && (
     <><h5>{title}</h5><div className="skt-combos">{l.map((c) => { const all = steps(c.id); return (
-      <button key={c.id} data-id={c.id} className="skt-combo" onClick={() => pick(c.id)}><b><Dot stage={c.stage} />{c.name}<em>{working(all)} of {all.length} built</em></b><span>{skillsIn(c.id).map((s) => <s key={s}>{s}</s>)}</span></button>
+      <button key={c.id} data-id={c.id} className="skt-combo" onClick={() => pick(c.id)}><b><Dot stage={c.stage} />{c.name}<em>{working(all) === all.length ? all.length + " abilities" : working(all) + " of " + all.length + " built"}</em></b><span>{skillsIn(c.id).map((s) => <s key={s}>{s}</s>)}</span></button>
     ); })}</div></>
   );
 
@@ -160,7 +163,7 @@ export default function SkillTree({ readOnly, overlay, onTry, onClose }: {
     ); }
     if (n) {
       const join = n.kind === "combination", rests = steps(n.id), first = rests.find((x) => x.stage > 0), next = LEADS.get(n.id)!.map(node).filter((x) => x.kind === "capability"), d = DEFINITIONS[n.id], mine = plan.includes(n.id);
-      const state = n.stage === 0 ? "Works now" + (n.full && readOnly ? ", in the full build only" : "") : "Not built yet. " + (TRIED.has(n.id) ? "Defined and tried out" : n.stage === 2 ? "Planned for later" : first ? "Waiting on others" : "Ready to build");
+      const state = n.stage === 0 ? "Works now" + (n.full && readOnly ? ", in the full build only" : "") : "Not built yet. " + (n.stage === 2 ? "Planned for later" : first ? "Waiting on others" : "Ready to build");
       return (
         <><Head name={n.name} tag={KIND[n.kind]} />
           {join && <p>New when {listed(skillsIn(n.id))} work together.</p>}
@@ -184,7 +187,7 @@ export default function SkillTree({ readOnly, overlay, onTry, onClose }: {
         <><Head name={agent.name} tag={STATE[agent.state]} /><p>{agent.does} {agent.why}</p>
           {agent.state === "started" && <p>It has written instructions and runs from the project’s code, not from the chat.</p>}
           <Nums of={all} />
-          {agent.state !== "today" && <div className="skt-acts"><button className="is-main" onClick={() => { change(wanted(agent.picks)); show("plan"); }}>Add to my plan</button></div>}
+          {OPEN && agent.state !== "today" && <div className="skt-acts"><button className="is-main" onClick={() => { change(wanted(agent.picks)); show("plan"); }}>Add to my plan</button></div>}
           <div className="skt-stats">{SKILLS.map((s) => [s, all.filter((x) => SKILL_OF[x.id] === s.id)] as const).filter((x) => x[1].length).map(([s, l]) => stat(s.id, s.name, l))}</div>
           {combos(all.filter((x) => x.kind === "combination"), "Combinations")}</>
       );
@@ -217,12 +220,12 @@ export default function SkillTree({ readOnly, overlay, onTry, onClose }: {
               {s.areas.map((a) => { const l = inside(a.id).filter((c) => c.stage <= time && (!lit || sel || lit.has(c.id))); return l.length > 0 && <div key={a.id}><h5>{a.name}</h5>{l.map((c) => row(c))}</div>; })}
             </section>
           ))}
-          {time > 0 && <section><h4>Combinations</h4><p>What becomes possible when skills meet.</p><div>{COMBOS.filter((x) => x.stage <= time && (!lit || sel || lit.has(x.id))).map((c) => row(c))}</div></section>}
+          {<section><h4>Combinations</h4><p>What becomes possible when skills meet.</p><div>{COMBOS.filter((x) => x.stage <= time && (!lit || sel || lit.has(x.id))).map((c) => row(c))}</div></section>}
         </div>
       )}
 
       <div className="skt-top">
-        <div className="skt-bar" role="group" aria-label="Time">{(["Now", "Next", "Later"] as const).map((t, i) => <button key={t} aria-pressed={time === i} onClick={() => toStage(i as Stage)}>{t}</button>)}</div>
+        {OPEN ? <div className="skt-bar" role="group" aria-label="Time">{(["Now", "Next", "Later"] as const).map((t, i) => <button key={t} aria-pressed={time === i} onClick={() => toStage(i as Stage)}>{t}</button>)}</div> : <span />}
         <div className="skt-bar">
           <ThemeToggle />
           <button onClick={() => (full ? leave() : setScreen(true))}>{full ? "Close" : "Full screen"}</button>
@@ -236,7 +239,7 @@ export default function SkillTree({ readOnly, overlay, onTry, onClose }: {
           ) : (
             <div className="skt-who" role="group" aria-label="Show an agent">
               {AGENTS.map((a) => <button key={a.id} aria-pressed={set === a.id} onClick={() => show(a.id)}>{a.name}</button>)}
-              <button aria-pressed={set === "plan"} onClick={() => show("plan")}>My plan{plan.length > 0 && " " + plan.length}</button>
+              {OPEN && <button aria-pressed={set === "plan"} onClick={() => show("plan")}>My plan{plan.length > 0 && " " + plan.length}</button>}
             </div>
           )}
           <button className="skt-round" aria-expanded={!shut} aria-label={shut ? "Expand the panel" : "Collapse the panel"} onClick={fold}><IconChevronDown width={13} height={13} /></button>

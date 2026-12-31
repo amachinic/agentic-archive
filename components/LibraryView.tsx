@@ -316,7 +316,7 @@ export default function LibraryView({
             <div className="gal-carousel fcar">
               <div className="gal-stage">
                 <button className="gal-stage__frame" onClick={() => openImage(current.id)} title="Open its details">
-                  <img key={current.id} src={"/api/img/" + current.id} alt={nameOf(current)} decoding="async" />
+                  <img key={current.id} src={"/api/img/" + current.id} alt={current.alt_text || nameOf(current)} decoding="async" />
                 </button>
                 <button
                   className="gal-stage__nav gal-stage__nav--prev" aria-label="Previous"
@@ -444,7 +444,7 @@ function Cell({
     >
       <img
         src={"/api/img/" + img.id}
-        alt={img.ai_title || img.filename}
+        alt={img.alt_text || img.ai_title || img.filename}
         loading="lazy"
         style={{ aspectRatio: String(ratio) }}
       />
