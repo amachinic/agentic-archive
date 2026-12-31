@@ -39,7 +39,7 @@ export const alt: Ability = async (ctx) => {
 };
 
 /* -------------------------------------------------- propose a new keyterm */
-const COMMON = new Set("the a an and of in on at to for with from by as is it its his her their this that over under into out up down off near next between through against around across behind before after two three four one man woman men women person people view scene image picture photo photograph page cover poster work untitled study part front back side top left right close large small old new black white red blue green yellow grey gray light dark long open young wearing holding standing sitting seated showing featuring titled style text type word words letters number no detail".split(" "));
+const COMMON = new Set("the a an and of in on at to for with from by as is it its his her their this that over under into out up down off near next between through against around across behind before after two three four one man woman men women person people view scene image picture photo photograph page cover poster work untitled study part front back side top left right close large small old new black white red blue green yellow grey gray light dark long open young wearing holding standing sitting seated showing featuring titled style text type word words letters number no detail background foreground contrast font fonts bold various multiple several surrounded evoking creating adding style styled".split(" "));
 export type NewTerm = { name: string; kind: string; why: string; near: string; ids: number[]; url?: string };
 /** ideas that keep turning up in the titles and that no keyterm covers */
 export function recurring(pool2: Rec[], least = 3): { word: string; ids: number[] }[] {

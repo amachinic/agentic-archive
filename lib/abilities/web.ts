@@ -198,7 +198,7 @@ export async function iconclass(word: string, most = 3): Promise<Icon[]> {
   const s = await ask<{ result?: string[] }>("https://iconclass.org/api/search?lang=en&size=24&q=" + q(word));
   const w = fold(word), found: Icon[] = [];
   const list = await Promise.all((s?.result ?? []).filter((n) => !n.includes("(+")).slice(0, 14).map((n) => ask<{ n?: string; txt?: { en?: string }; p?: string[] }>("https://iconclass.org/" + q(n) + ".json")));
-  for (const x of list) if (x?.n && x.txt?.en && fold(x.txt.en).includes(w)) found.push({ code: x.n, text: x.txt.en, path: x.p ?? [], url: "https://iconclass.org/" + q(x.n) });
+  for (const x of list) if (x?.n && x.txt?.en && fold(x.txt.en).includes(w)) found.push({ code: x.n, text: x.txt.en.replace(/\s+-\s+[A-Z]{1,4}\s+-\s+/g, ", "), path: x.p ?? [], url: "https://iconclass.org/" + q(x.n) });
   /* a meaning first ("symbol of", an attribute, an allegory), then the plainest */
   const v = (i: Icon) => (/symbol|allegor|attribute|emblem|personif|vanitas/i.test(i.text) ? 0 : /^(?:5|11|9)/.test(i.code) ? 1 : 2) + i.text.length / 400;
   return found.sort((a, b) => v(a) - v(b)).slice(0, most);

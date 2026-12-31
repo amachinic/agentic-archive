@@ -340,13 +340,14 @@ export async function arguing(ctx: Ctx): Promise<{ c: Case; g: Group; context: {
   const moves = [...new Set(g.recs.flatMap((r) => r.tags.filter((t) => t.kind === "style").map((t) => t.name)))].map((t) => MOVES[t]).filter(Boolean), wiki = moves[0] ? await article(moves[0]).catch(() => null) : null;
   const known = knownOf(all, (ctx.args.topic ?? "") + " " + (wiki?.text ?? ""));
   const position = /\b(?:that|is|are|was|were|should|can|cannot|never|always|more|less|better|than)\b/i.test(ctx.args.topic ?? "") ? ctx.args.topic : null;
-  const ask = (position ? "Argue this position: \"" + position + "\"." : "Take a position that these images can prove or disprove" + (ctx.args.topic ? ", about \"" + ctx.args.topic + "\"" : "") + ". A position is a claim someone sensible could disagree with, not a theme.")
+  const ask = (position ? "Argue this position: \"" + position + "\"." : "Take a position that these images can prove or disprove" + (ctx.args.topic ? ", about \"" + ctx.args.topic + "\"" : "") + ". A position is a claim someone sensible could disagree with, not a theme.") + " The claim is about what these pictures show, never about what photography or art does in general."
     + "\n\nRecords:\n" + all.map(line).join("\n") + (wiki ? "\n\nBackground, from Wikipedia on " + wiki.title + ": " + wiki.text.slice(0, 900) : "")
     + "\n\nPick the images that support it, and the ones that count against it. Both sides must point at something visible. An honest case has at least one image against. " + STYLE
     + "\n\nAnswer {\"claim\":\"one sentence, at most 24 words\",\"for\":[{\"id\":0,\"say\":\"why, at most 24 words\"}],\"against\":[{\"id\":0,\"say\":\"why, at most 24 words\"}],\"holds\":\"does the claim survive? one or two sentences, at most 45 words\"}\nThree to six for, one to four against.";
   const faults = (x: Case) => {
     const f: string[] = [], both = [...(x.for ?? []), ...(x.against ?? [])];
     if ((x.for ?? []).length < 3) f.push("It needs at least three images for the claim."); if (!(x.against ?? []).length) f.push("It needs at least one image against the claim.");
+    if (/\b(?:photography|documentary|art|visual)\b.{0,30}\b(?:captur|show|reveal|highlight|depict|reflect|express|convey)/i.test(x.claim ?? "")) f.push("The claim says what photography or art does in general. Say something about the subject of these pictures.");
     if (words(x.claim) < 5 || words(x.claim) > 30) f.push("The claim needs 5 to 24 words.");
     const seen = new Set<number>(); for (const b of both) { const i = Number(b.id); if (!ids.has(i)) f.push("#" + b.id + " is not one of the images."); if (seen.has(i)) f.push("#" + i + " is used twice."); seen.add(i); if (words(b.say) > 32) f.push("The reason for #" + i + " is over 24 words."); }
     const t = [x.claim, x.holds, ...both.map((b) => b.say)].join(" "); for (const w of strangers(t, known)) f.push("\"" + w + "\" is a name or date no source here holds."); const h = hollow(t); if (h.length) f.push("Replace: " + h.join(", ") + ".");

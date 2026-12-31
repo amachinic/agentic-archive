@@ -80,10 +80,15 @@ export function fit(r: Rec, marks: Mark[]): number {
 const DULL = new Set("a an and the of in on at to for with from by about into over under is are was be some any images image pictures picture works work show make write me my our this that these those it its as or".split(" "));
 export const wordsOf = (s: string) => fold(s).split(/[^\p{L}\p{N}.'-]+/u).filter((w) => w.length > 1 && !DULL.has(w));
 /** the keyterms a phrase names outright */
+/* everyday words so broad that the rest of the phrase decides: "people" files
+   under crowd, and "people alone" is the opposite of one */
+const BROAD = new Set(["people", "men", "man", "person", "model"]);
 export function termsIn(phrase: string): string[] {
   const { df } = library(), out = new Set<string>(), f = " " + fold(phrase).replace(/[^\p{L}\p{N}.'-]+/gu, " ") + " ";
   for (const t of df.keys()) if (t.length > 2 && f.includes(" " + fold(t) + " ")) out.add(t);
-  for (const w of [...wordsOf(phrase), fold(phrase)]) { const c = canonical(w); if (c && df.has(c.name)) out.add(c.name); }
+  const said = wordsOf(phrase);
+  for (const w of [...said, fold(phrase)]) { if (said.length > 1 && BROAD.has(w)) continue; const c = canonical(w); if (c && df.has(c.name)) out.add(c.name); }
+  if (out.size && said.length > 1 && said.some((w) => BROAD.has(w)) && df.has("figure")) out.add("figure");
   /* "still life" is said, so "life" alone is not */
   return [...out].filter((t) => ![...out].some((o) => o !== t && (" " + o + " ").includes(" " + t + " ")));
 }
