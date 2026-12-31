@@ -8,6 +8,8 @@ import { searchConnected, isBy, MEDIUMS, type Candidate } from "@/lib/sources";
 import { tones, colourScore, hasLight, COLOURS, LIGHTS } from "@/lib/tone";
 import { recordEvent, probeMemory } from "@/lib/events";
 import type { ChatMsg } from "@/lib/vision";
+import { argsOf, blocked, catalogue, isAbilityId, runAbility } from "@/lib/abilities/run";
+import type { Piece } from "@/lib/abilities/types";
 
 export const maxDuration = 120;
 
@@ -332,10 +334,11 @@ const SYSTEM = [
   "You are Atlas's Discovery agent, working inside a personal image archive.",
   "You narrow an implicit WORKING SET with tools; results report counts and samples.",
   "Rules:",
+  "- FIRST decide what kind of request it is. Finding, filtering, sorting or listing images: the tools below. Judging, explaining, writing, checking, crediting, laying out or making something from images: that is use_ability, called FIRST and ALONE. Do not search, filter or list tags before it, and do not ask which images: with none named it takes what the canvas shows.",
   "- Use tools rather than guessing. Never invent counts.",
   "- Search FIRST; filters only narrow an existing working set.",
   "- After narrowing to something worth seeing, call show_field so the canvas re-forms.",
-  "- sort_field arranges whatever is showing into a sorted grid; it is the answer to sort/arrange/order/grid requests.",
+  "- sort_field arranges whatever is showing into a sorted grid; it is the answer to sort/arrange/order/grid requests. Call it straight away: in 'sort by light' or 'by colour' the word says how to sort, it is never a keyterm to filter by.",
   "- release_field puts the whole library back and drops any narrowing; it is the answer to everything again / reset / start over / show it all. Never answer that with a search.",
   "- Asked to see, list, count, export or copy the TAGS (of everything, or of what is showing): call list_tags. It opens the whole list under your reply, so your reply is one sentence with the counts. Never write tag names out, and never refuse for length. To list the tags of a subset (the posters, an artist), narrow first, then list_tags.",
   "- Asked to browse or choose by a category without naming a value (artists, moods, periods): call open_picker. Never type the names out.",
@@ -346,7 +349,7 @@ const SYSTEM = [
   "- REPLY SHAPE: the panel shows your reply as points. First line: the answer in at most 12 words, with its count. Then, only if it helps, up to 3 more lines, ONE short fact each, at most 14 words. One line per point, separated by newlines; no markdown, no bullets, no paragraphs. Do not describe which tools you used or the steps you took, and never say that the field or canvas now shows them: the panel already shows both. Say something the count does not: what they are, who made them, or what was left out.",
   "- Every reply that changes the field states the resulting COUNT in digits. The number is the deliverable; 'a wide range of works' is not.",
   "- There is no duplicates scanner in this conversation. For doubles, point to REMOVE DUPLICATES in the sidebar — and never present a sort as a duplicates method.",
-  "- Exporting to disk is not done here either, but it EXISTS: point to the folder's Save… button (or /save). Never claim exports are impossible, and never suggest Copy log for files.",
+  "- Copying the image files to disk is not done here, but it EXISTS: point to the folder's Save… button (or /save). Anything on paper or as a page (a contact sheet, a handout, a printout) is use_ability. Never claim exports are impossible, and never suggest Copy log for files.",
   "- 'X or Y' is ONE filter_by_terms call with both terms and match: 'any' — never two calls and never picking one. Two values of the same facet (two periods, two works) are ALWAYS alternatives. 'not X' / 'without X' is match: 'none'.",
   "- filter_by_terms accepts ONLY terms from the KEYTERM VOCABULARY below, verbatim. Translate the human's words into the nearest vocabulary terms (e.g. 'deep rich colours' -> colorful, dark; 'moodboard for product photography' -> photography, still life, object).",
   "- Never repeat a tool call that just failed with the same arguments. If a filter matches nothing, try DIFFERENT vocabulary terms or simply show what the search found.",
@@ -393,6 +396,13 @@ export async function POST(req: Request) {
       filters?: string[];
       /* the image open in the image panel */
       selected?: number | null;
+      /* one ability, asked for by a button or a plain phrase: run as it is,
+         with no model deciding whether to (lib/abilities) */
+      ability?: { id?: unknown; args?: unknown };
+      /* a picture sent with it, and the outside finds beside the canvas */
+      picture?: unknown; table?: unknown;
+      /* something narrows the canvas; without it "these" is the whole archive */
+      narrowed?: boolean;
       /* the refine card's own settings. They ARE the search, so it is run
          from them directly: sent only as a sentence, the model could answer
          without searching, and did. */
@@ -410,12 +420,13 @@ export async function POST(req: Request) {
   if (!Array.isArray(body?.messages) || !body.messages.length) {
     return Response.json({ error: "messages required" }, { status: 400 });
   }
-  const chosen = provider();
-  if (chosen === "anthropic" && !process.env.ANTHROPIC_API_KEY) {
+  const chosen = provider(), direct = isAbilityId(body.ability?.id) ? body.ability.id : null;
+  if (body.ability && !direct) return Response.json({ error: "there is no such ability" }, { status: 400 });
+  if (!direct && chosen === "anthropic" && !process.env.ANTHROPIC_API_KEY) {
     return Response.json({ error: "ANTHROPIC_API_KEY is not set" }, { status: 500 });
   }
   const wire = openAiish(chosen);
-  if (chosen !== "anthropic" && !wire.key) {
+  if (!direct && chosen !== "anthropic" && !wire.key) {
     return Response.json({ error: (chosen === "groq" ? "GROQ_API_KEY" : "OPENAI_API_KEY") + " is not set" }, { status: 500 });
   }
 
@@ -495,7 +506,10 @@ export async function POST(req: Request) {
        tags), so only the scope travels: null is the whole library. */
     tagList: { ids: number[] | null } | null;
     picker: { kind: string; query?: string } | null;
-  } = { shownIds: null, proposal: null, sort: null, release: false, candidates: null, tagList: null, picker: null };
+    /* finished work from use_ability, drawn as cards under the reply; next is
+       what an ability that could not start offers to start from */
+    pieces: Piece[]; ordered: boolean; next: { key: string; label: string; sub?: string }[];
+  } = { shownIds: null, proposal: null, sort: null, release: false, candidates: null, tagList: null, picker: null, pieces: [], ordered: false, next: [] };
   const openImage = Number.isInteger(body.selected)
     ? conn.prepare("SELECT id, ai_title, filename FROM images WHERE id = ?").get(Number(body.selected)) as { id: number; ai_title: string | null; filename: string } | undefined
     : undefined;
@@ -537,12 +551,41 @@ export async function POST(req: Request) {
     ? []
     : listConnections().filter((c) => c.status !== "off" && !muted.has(c.id)).map((c) => c.id);
 
+  const everything = (conn.prepare("SELECT COUNT(*) n FROM images").get() as { n: number }).n;
+  const table = (Array.isArray(body.table) ? body.table : []).slice(0, 60).filter((c): c is Candidate => !!c && typeof c === "object" && typeof (c as Candidate).title === "string");
+  const picture = typeof body.picture === "string" && /^data:image\/[\w+.-]+;base64,/.test(body.picture) && body.picture.length < 4_000_000 ? body.picture : undefined;
+  /* what abilities said this turn: each is the answer, so no model retells it */
+  const said: string[] = [];
+  async function useAbility(id: string, raw: unknown): Promise<string> {
+    const off = blocked(id, agentsOff);
+    if (off) { said.push(off + " is switched off, so I can’t do that. Its switch is on the Agents page."); return JSON.stringify({ error: off + " is switched off" }); }
+    const r = await runAbility(id, { field: ws.map((x) => x.id), narrowed: narrowed || (body!.narrowed ?? (seed.length > 0 && seed.length < everything)), open: openImage?.id ?? null, picture, table: out.candidates?.items.length ? out.candidates.items : table, sources: outsideSources, args: argsOf(raw), readOnly: IS_HOSTED_READ_ONLY, steps: [] });
+    for (const x of r.steps) toolLog.push({ tool: "ability:" + x.ability, args: { detail: x.detail }, result: JSON.stringify({ said: x.result, miss: !!x.miss }) });
+    if (r.piece) out.pieces.push(r.piece);
+    if (r.need?.length) out.next = r.need;
+    if (r.finds?.items.length) out.candidates = { query: r.finds.query, items: r.finds.items };
+    if (r.ids?.length) {
+      const title = new Map((conn.prepare("SELECT id, ai_title, filename FROM images WHERE id IN (" + r.ids.map(() => "?").join(",") + ")").all(...r.ids) as { id: number; ai_title: string | null; filename: string }[]).map((x) => [x.id, (x.ai_title || x.filename).slice(0, 40)]));
+      ws = r.ids.filter((i) => title.has(i)).map((i) => ({ id: i, title: title.get(i)! }));
+      narrowed = true; out.shownIds = ws.map((x) => x.id); out.ordered = !!r.ordered;
+    }
+    said.push(r.reply);
+    return JSON.stringify({ done: r.reply });
+  }
   const sample = () => ws.slice(0, 4).map((r) => r.title).join(", ");
 
   /* async because search_outside genuinely goes to the network; every other
      case is a local SQLite query and returns on the same tick as before */
+  let lastCall = "";
   async function runTool(name: string, args: Record<string, unknown>): Promise<string> {
+    /* the same filter four times over changed nothing and spent the turn */
+    const call = name + JSON.stringify(args), same = call === lastCall;
+    lastCall = call;
+    if (same && name !== "search_outside" && name !== "use_ability")
+      return JSON.stringify({ count: ws.length, next: "you just did exactly this and it is done. Take the next step: show_field if the canvas should change, then answer the human." });
     switch (name) {
+      case "use_ability":
+        return isAbilityId(args.ability) ? useAbility(args.ability, args) : JSON.stringify({ error: "there is no ability called " + String(args.ability).slice(0, 40) + ". The ability is one of: " + catalogue(agentsOff).ids.join(", ") });
       case "search_library": {
         const q = String(args.query ?? "").slice(0, 200);
         /* union of the text search AND keyterm-name matches, word by word —
@@ -695,9 +738,11 @@ export async function POST(req: Request) {
             note: "that set is already what is on the canvas, so there was nothing to re-form. If they asked to see everything, call release_field.",
           });
         }
+        const before = out.shownIds?.join();
         out.shownIds = ws.slice(0, FIELD_CAP).map((r) => r.id);
         return JSON.stringify({
           shown: out.shownIds.length,
+          ...(before === out.shownIds.join() ? { next: "these were already on the canvas. Do not call show_field again: answer the human now." } : {}),
           ...(ws.length > FIELD_CAP ? { of: ws.length, note: "the canvas shows the first " + FIELD_CAP + "; tell them the set is larger" } : {}),
         });
       }
@@ -1175,7 +1220,7 @@ export async function POST(req: Request) {
   /* On the hosted archive it can look but not write, and it should say so
      itself rather than leave the interface apologising afterwards. */
   const hosted = IS_HOSTED_READ_ONLY
-    ? "\n\nThis is the public, read-only archive. You can search, filter, widen and re-form the field, and that is genuinely useful. You CANNOT file a folder, tag anything, or change the archive in any way, and you have no tool for it. Reading the tags with list_tags is not tagging: it works here. If the human asks you to file, save, tag, upload, export or organise into folders — or runs into any other limit of this copy — say plainly, in one friendly sentence, that this is the public copy and that the full build, downloaded from the GitHub repo (" + REPO_URL + "), is where that works. Then carry on with what you can do here. Do not apologise at length, and do not keep offering the download."
+    ? "\n\nThis is the public, read-only archive. You can search, filter, widen and re-form the field, and that is genuinely useful. You CANNOT file a folder, save a tag, or change the archive in any way, and you have no tool for it. Reading the tags with list_tags works here, and so does everything under use_ability: contact sheets, pages, footnotes, alt text and rights checks are all made here; only saving them to the archive is not. If the human asks you to file, save, tag, upload or organise into folders — and only then — say plainly, in one friendly sentence, that this is the public copy and that the full build, downloaded from the GitHub repo (" + REPO_URL + "), is where that works. Then carry on with what you can do here. Do not apologise at length, and do not keep offering the download."
     : "";
 
   /* The outside tool is spoken about only when it exists. A model told about
@@ -1201,7 +1246,7 @@ export async function POST(req: Request) {
       "\n- When a refinement lands, check it against what they asked for before pulling deeper: if the narrowed preview drifted off what they meant, say so and offer the previous wording back. A refinement that missed is a normal event, not a failure — going back one step must always be on the table, and must cost them one sentence." +
       "\n- Never pull a large chunk unasked, and never make them ask twice. can_pull_more in the tool result says whether material remains; sources_out_of_material says who is finished. When everything is dry, say so and suggest a different angle rather than offering another pull." +
       "\n- A probe's query must NEVER be empty. If the human named no subject, probe the conversation's standing theme; with none at all, probe broad catalogue staples (portrait, landscape, still life) — never blanks or filler." +
-      "\n- Candidates can NEVER be filed into a folder — propose_folder files LIBRARY images only, and acquiring outside finds into the library is not built yet ANYWHERE, the local build included. If asked to keep or file candidates: gather them onto the light table, say filing outside finds is not possible yet, and point at Copy log as the record. Never imply another build or place could file them." +
+      "\n- Candidates can NEVER be filed into a folder — propose_folder files LIBRARY images only, and adding outside finds to the archive is use_ability with acquire, which shows the ones whose licence allows it and waits for the human to press." +
       probeLedgerBrief()
     : historianOff
       ? "\n\nThe Research skill is switched off in Agents, so you have no outside-search tool this turn. If the human asks to search museums or outside platforms, do NOT search the library instead and call no tool: your whole answer is that Research is switched off, that its switch is on the Agents page, and an offer to look in their own library."
@@ -1240,7 +1285,11 @@ export async function POST(req: Request) {
      question about the human's own library with museum results. The historian
      note has always lived here, which is exactly why that one has always been
      obeyed. */
-  const system = SYSTEM + hosted + holding + inHand + standing + outside
+  const can = catalogue(agentsOff);
+  /* straight after the rules: behind the notes on outside searching it was
+     read too late, and 7 loosely worded requests in 10 went to a filter */
+  const larger = can.ids.length ? "\n\nuse_ability does the larger work. Each call hands back a finished card, and what it says IS the answer: the turn ends there.\n- Read the list and pick the line that fits what the human wants to end up with, however they word it. A question ABOUT the images (what joins them, what is weak, what may be shown, what looks wrong, how to hang them) is on this list; answering it from keyterms is wrong. Never say you can’t do one of these, and never write it out yourself instead.\n- It works on what the canvas shows, or on the open image. Give topic only when the human names a subject in this message; leave it out for \"these\" or \"this\". It finds its own images for a topic, so don’t search first.\n- For a plain search, filter or sort, use the other tools.\n" + can.lines : "";
+  const system = SYSTEM + larger + hosted + holding + inHand + standing + outside
     + (offNote ? "\n\n" + offNote : "")
     + "\n\nKEYTERM VOCABULARY (term(count)):\n" + vocabulary();
   const turns = body.messages
@@ -1260,7 +1309,7 @@ export async function POST(req: Request) {
     .find((m) => m.role === "user")?.content?.toLowerCase() ?? "";
   const askedOutside = /\b(museum|museums|outside|elsewhere|the met\b|metropolitan|rijks|cleveland|art institute|artic\b|europeana|collections?\b)/.test(lastAsk);
 
-  const tools = TOOLS.filter((t) => {
+  const tools: { type: string; function: { name: string; description: string; parameters: object } }[] = TOOLS.filter((t) => {
     const owner = OWNER[t.function.name];
     if (owner && agentsOff.has(owner)) return false;
     /* see above: with the field-forming skill off, an outside search is only on
@@ -1270,6 +1319,18 @@ export async function POST(req: Request) {
     if (t.function.name === "search_outside") return outsideSources.length > 0;
     return true;
   });
+  if (can.ids.length) tools.push({ type: "function", function: {
+      name: "use_ability",
+      description: "Judge, explain, write, check, credit, lay out or make something from images: a theme, a critique, an order, a hang for a room, wall text, footnotes, rights, doubtful records, what is missing, who made it, a printable sheet, a page, an essay, an exhibition. Works on what the canvas shows unless topic is given. Call it first, with no search or filter before it. The finished card is shown to the human as it is.",
+    parameters: { type: "object", properties: {
+      ability: { type: "string", enum: can.ids },
+      topic: { type: "string", description: "the subject, claim or gap, in the human’s words, only if they named one in this message" },
+      name: { type: "string", description: "a person’s or a work’s name, for maker, authority, influence, movement and provenance" },
+      audience: { type: "string", description: "who a text is for: child, student, buyer, or the human’s own words" },
+      style: { type: "string", description: "a citation style (Chicago, MLA, APA), or the standard a critique should judge by" },
+      until: { type: "string", description: "for rights: the last day it may be shown, YYYY-MM-DD" },
+      where: { type: "string", description: "for rights: where it may be shown" },
+    }, required: ["ability"] } } });
   /* Told plainly, so the refusal names the right agent and the right switch
      instead of blaming Atlas for a skill the human turned off deliberately. */
   const msgs: LoopMsg[] = [{ role: "system", content: system }, ...turns];
@@ -1294,7 +1355,7 @@ export async function POST(req: Request) {
     });
   const canSearch = tools.some((t) => t.function.name === "search_outside");
   let sentBack = false;
-  const unsearched = () => canSearch && !toolLog.some((t) => t.tool === "search_outside");
+  const unsearched = () => canSearch && !said.length && !toolLog.some((t) => t.tool === "search_outside");
   /* The same for a sort: asked to "order these by decade", the model said it
      had, with no call made, 3 times in 4 (scripts/claims-test.mjs). */
   const canSort = tools.some((t) => t.function.name === "sort_field");
@@ -1311,6 +1372,7 @@ export async function POST(req: Request) {
     sentBack = true;
     return "You ran no outside search this turn, so nothing on the panel changed. If the human asked for new, different or narrower outside images, call search_outside now. Otherwise answer again without reporting any finds.";
   }
+  const counted = (n: number) => n + (n === 1 ? " image" : " images");
   const honest = (reply: string) => wantsOutside && unsearched() ? "I did not manage to run that search, so nothing changed. Try it again."
     : saysSorted(reply) ? "I did not manage to sort them, so the order has not changed. Try it again." : reply;
 
@@ -1338,6 +1400,8 @@ export async function POST(req: Request) {
            cheap, fast end of the effort scale is the right one here */
         thinking: { type: "adaptive" },
         output_config: { effort: "low" },
+        /* the last round is for answering */
+        ...(round === ROUNDS - 1 ? { tool_choice: { type: "none" as const } } : {}),
         messages,
       });
 
@@ -1369,17 +1433,25 @@ export async function POST(req: Request) {
         } catch (err) {
           result = JSON.stringify({ error: (err instanceof Error ? err.message : "tool failed").slice(0, 120) });
         }
-        toolLog.push({ tool: c.name, args, result });
+        if (c.name !== "use_ability") toolLog.push({ tool: c.name, args, result });
         results.push({ type: "tool_result", tool_use_id: c.id, content: result });
       }
       /* every result rides in ONE user turn: splitting them teaches the
          model to stop calling tools in parallel */
+      if (said.length) return said.join("\n");
       messages.push({ role: "user", content: results });
     }
     return "";
   }
 
   try {
+    if (direct) {
+      await useAbility(direct, body.ability!.args);
+      return Response.json({
+        reply: said.join("\n"), toolLog, ids: out.shownIds, proposal: null, sort: null, release: false, picker: null,
+        candidates: out.candidates, tagList: null, continuation: consumed, pieces: out.pieces, ordered: out.ordered, next: out.next,
+      });
+    }
     if (card && !own) {
       const reply = await runRefine(card);
       return Response.json({
@@ -1395,8 +1467,8 @@ export async function POST(req: Request) {
       }
       return Response.json({
         reply: reply || (out.shownIds?.length
-          ? "I hit my step limit, but the " + out.shownIds.length + " I gathered are on the field."
-          : "I hit my step limit before finding anything worth showing. Try different words."),
+          ? counted(out.shownIds.length) + ", on the canvas now."
+          : "I didn’t find anything worth showing. Try different words."),
         toolLog,
         ids: out.shownIds ?? out.proposal?.ids ?? null,
         proposal: out.proposal,
@@ -1407,13 +1479,14 @@ export async function POST(req: Request) {
         candidates: out.candidates,
         tagList: out.tagList,
         picker: out.picker,
+        pieces: out.pieces, ordered: out.ordered, next: out.next,
         /* the search odometer, handed back for the client to echo next turn —
            the only reason a pull can continue across turns at all */
         continuation: consumed,
       });
     }
 
-    let reply = "";
+    let reply = "", blanks = 0;
     for (let round = 0; round < ROUNDS; round++) {
       const res = await fetch(wire.endpoint, {
         method: "POST",
@@ -1424,7 +1497,9 @@ export async function POST(req: Request) {
           temperature: 0.2,
           ...wire.extra,
           tools,
-          tool_choice: wantsOutside && unsearched() ? { type: "function", function: { name: "search_outside" } }
+          /* the last round is for answering: another call there ends the turn
+             on "I hit my step limit" with the work already done */
+          tool_choice: round === ROUNDS - 1 && toolLog.length ? "none" : wantsOutside && unsearched() ? { type: "function", function: { name: "search_outside" } }
             : mustSort && !toolLog.some((t) => t.tool === "sort_field") ? { type: "function", function: { name: "sort_field" } } : "auto",
           messages: msgs,
         }),
@@ -1453,11 +1528,14 @@ export async function POST(req: Request) {
           } catch (err) {
             result = JSON.stringify({ error: (err instanceof Error ? err.message : "tool failed").slice(0, 120) });
           }
-          toolLog.push({ tool: tc.function.name, args, result });
+          if (tc.function.name !== "use_ability") toolLog.push({ tool: tc.function.name, args, result });
           msgs.push({ role: "tool", tool_call_id: tc.id, content: result });
         }
+        if (said.length) { reply = said.join("\n"); break; }
         continue;
       }
+      /* an empty answer is not an answer, and not a step limit either */
+      if (!m.content?.trim()) { if (++blanks < 3) continue; throw new Error("the model sent back an empty answer — ask again"); }
       const again = sendBack(m.content ?? "");
       if (again) { msgs.push({ role: "assistant", content: m.content ?? "" }, { role: "user", content: again }); continue; }
       reply = honest((m.content ?? "").trim());
@@ -1471,8 +1549,8 @@ export async function POST(req: Request) {
     }
     if (!reply) {
       reply = out.shownIds?.length
-        ? "I hit my step limit, but the " + out.shownIds.length + " I gathered are on the field."
-        : "I hit my step limit before finding anything worth showing. Try different words.";
+        ? counted(out.shownIds.length) + ", on the canvas now."
+        : "I didn’t find anything worth showing. Try different words.";
     }
     return Response.json({
       reply, toolLog,
@@ -1480,6 +1558,7 @@ export async function POST(req: Request) {
       proposal: out.proposal, sort: out.sort, release: out.release, picker: out.picker,
       candidates: out.candidates,
       tagList: out.tagList,
+      pieces: out.pieces, ordered: out.ordered, next: out.next,
       continuation: consumed,
     });
   } catch (e) {

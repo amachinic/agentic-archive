@@ -56,6 +56,29 @@ function ask(prompt) {
   });
 }
 
+/* An ability (lib/abilities/think.ts) asks one question, often with pictures,
+   and wants JSON: no tools and no conversation. It goes through as it is, on
+   the CLI's own message format, which is the one that carries images. */
+function look(sys, parts) {
+  const content = parts.map((p) => {
+    if (p.type !== "image_url") return { type: "text", text: p.text };
+    const m = p.image_url.url.match(/^data:(image\/\w+);base64,(.+)$/);
+    return { type: "image", source: m ? { type: "base64", media_type: m[1], data: m[2] } : { type: "url", url: p.image_url.url } };
+  });
+  return new Promise((resolve, reject) => {
+    const cp = spawn("claude", ["-p", "--model", MODEL, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--tools", "\"\"", "--system-prompt", "\"" + sys.replace(/["\n]/g, " ") + "\""], { windowsHide: true, shell: true, cwd: process.env.TEMP });
+    let out = "", err = "";
+    const t = setTimeout(() => { cp.kill(); reject(new Error("model timed out")); }, 120000);
+    cp.stdout.on("data", (d) => (out += d)); cp.stderr.on("data", (d) => (err += d));
+    cp.on("close", () => {
+      clearTimeout(t);
+      const done = out.split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((x) => x?.type === "result");
+      if (done && !done.is_error) resolve(done.result); else reject(new Error(String(done?.result ?? err ?? "no answer").slice(0, 200)));
+    });
+    cp.stdin.end(JSON.stringify({ type: "user", message: { role: "user", content } }) + "\n");
+  });
+}
+
 const strip = (s) => {
   const m = s.match(/```(?:json)?\s*([\s\S]*?)```/);
   return (m ? m[1] : s).trim();
@@ -66,7 +89,17 @@ http.createServer((req, res) => {
   req.on("data", (c) => (body += c));
   req.on("end", async () => {
     const p = JSON.parse(body || "{}");
+    if (!Array.isArray(p.messages)) { res.writeHead(400).end("no messages"); return; }
     const sys = p.messages.find((m) => m.role === "system")?.content ?? "";
+    if (!p.tools && p.response_format) {
+      const said = p.messages.find((m) => m.role === "user").content;
+      try {
+        const text = await look(sys, typeof said === "string" ? [{ type: "text", text: said }] : said);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: strip(text) } }] }));
+      } catch (e) { console.error("BRIDGE ERROR:", String(e).slice(0, 300)); res.writeHead(500); res.end(String(e).slice(0, 200)); }
+      return;
+    }
     const convo = p.messages.filter((m) => m.role !== "system").map((m) => {
       if (m.role === "tool") return `TOOL RESULT (${m.name ?? "tool"}):\n${m.content}`;
       if (m.role === "assistant" && m.tool_calls?.length) {
@@ -75,12 +108,12 @@ http.createServer((req, res) => {
       return `${m.role.toUpperCase()}: ${m.content ?? ""}`;
     }).join("\n\n");
 
-    const tools = (p.tools ?? []).map((t) => `- ${t.function.name}: ${t.function.description}\n  params: ${JSON.stringify(t.function.parameters)}`).join("\n");
+    const tools = p.tool_choice === "none" ? "(none left: reply to the human now)" : (p.tools ?? []).map((t) => `- ${t.function.name}: ${t.function.description}\n  params: ${JSON.stringify(t.function.parameters)}`).join("\n");
 
     const prompt = [
       "You are the agent described by the SYSTEM brief below. Follow it exactly.",
       "Decide the single next step and answer with ONLY one JSON object, no prose:",
-      '  to call a tool:  {"tool":"<name>","args":{...}}',
+      p.tool_choice === "none" ? "  no tools are left, so:" : p.tool_choice?.function ? '  you MUST call this tool: {"tool":"' + p.tool_choice.function.name + '","args":{...}}' : '  to call a tool:  {"tool":"<name>","args":{...}}',
       '  to reply:        {"say":"<your reply to the human>"}',
       "",
       "=== SYSTEM ===", sys,
@@ -92,7 +125,13 @@ http.createServer((req, res) => {
     let out;
     try {
       const raw = await ask(prompt);
-      const j = JSON.parse(strip(raw));
+      let j = JSON.parse(strip(raw));
+      /* a small model sometimes writes the call without its wrapper */
+      if (!j.tool && !j.say) {
+        console.error("BRIDGE: not in the asked shape:", JSON.stringify(j).slice(0, 200));
+        const named = (p.tools ?? []).map((t) => t.function.name).find((n) => n in j);
+        j = named ? { tool: named, args: j[named] } : j.ability ? { tool: "use_ability", args: j } : j;
+      }
       log.push(j.tool ? { call: j.tool, args: j.args } : { say: String(j.say).slice(0, 200) });
       out = j.tool
         ? { choices: [{ message: { role: "assistant", content: null, tool_calls: [

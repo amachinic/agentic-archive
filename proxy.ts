@@ -21,6 +21,8 @@ const SAFE_DEMO_GET = [
   /^\/api\/connections$/,
   /^\/api\/sources\/search$/,
   /^\/api\/sources\/thumb$/,
+  /* a contact sheet: a PDF of images anyone can already open */
+  /^\/api\/sheet$/,
 ];
 
 /**
