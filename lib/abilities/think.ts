@@ -74,7 +74,8 @@ export async function think<T>(ask: string, o: { pics?: Pic[]; max?: number; fin
       }
       said = ((await res.json()) as { choices?: { message?: { content?: string } }[] }).choices?.[0]?.message?.content ?? "";
     }
-    try { return JSON.parse(said.slice(said.indexOf("{"), said.lastIndexOf("}") + 1)) as T; } catch { /* cut short or not JSON: ask again */ }
+    try { /* records are shown as "#12", so a model sometimes hands the number back that way */
+      return JSON.parse(said.slice(said.indexOf("{"), said.lastIndexOf("}") + 1), (k, v) => (k === "id" && typeof v === "string" && /^#?\d+$/.test(v.trim()) ? Number(v.trim().replace("#", "")) : v)) as T; } catch { /* cut short or not JSON: ask again */ }
   }
   throw new Error("the model’s answer could not be read");
 }

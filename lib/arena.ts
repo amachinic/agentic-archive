@@ -39,6 +39,7 @@ async function ask<T>(path: string): Promise<T> {
   got.catch(() => kept.delete(path)); return got;
 }
 
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const channel = (c: Raw): Channel => ({ slug: c.slug!, title: flat(c.title || c.slug!), count: c.counts?.contents ?? c.length ?? 0, owner: c.owner?.name ?? c.user?.name ?? c.user?.username ?? "",
   about: flat((typeof c.description === "string" ? c.description : c.description?.plain) ?? c.metadata?.description ?? "").slice(0, 220), url: "https://www.are.na/" + (c.owner?.slug ?? c.user?.slug ?? "channel") + "/" + c.slug });
@@ -52,14 +53,15 @@ const item = (b: Raw, from: string): Candidate | null => {
 };
 
 /** channels whose name holds these words, the fullest and nearest first; of is how many there are */
-export async function findChannels(q: string): Promise<{ channels: Channel[]; of: number; held: number }> {
+export async function findChannels(q: string): Promise<{ channels: Channel[]; of: number; held: number; exact: number }> {
   const get = (s: string) => ask<{ total_pages?: number; channels?: Raw[] }>("/v2/search/channels?per=100&q=" + encodeURIComponent(s)), d = await get(q), said = q.trim().split(/\s+/), words = said.map((w) => w.toLowerCase()).filter((w) => w.length > 2), found = [...(d.channels ?? [])];
   /* people name channels in a word or two, so a long request is tried shorter */
   if (found.length < 8 && said.length > 1) for (const r of await Promise.all([said.slice(0, -1), said.slice(1)].map((s) => get(s.join(" ")).catch(() => null)))) for (const c of r?.channels ?? []) if (!found.some((x) => x.slug === c.slug)) found.push(c);
   const all = found.filter((c) => c.slug && !c["nsfw?"] && (c.length ?? 0) >= 4).map(channel);
-  const near = (c: Channel, i: number) => { const t = " " + c.title.toLowerCase() + " ", hit = words.filter((w) => t.includes(w)).length / Math.max(1, words.length); return 2 * hit + (t.trim() === q.toLowerCase() ? 0.3 : 0) + 1.4 * Math.min(1, Math.log10(c.count) / 3) - i / 150; };
+  const hits = (c: Channel) => { const t = plain(c.title); return words.filter((w) => t.includes(plain(w))).length / Math.max(1, words.length); };
+  const near = (c: Channel, i: number) => { const t = " " + c.title.toLowerCase() + " "; return (hits(c) === 1 ? 10 : 0) + 2 * hits(c) + (t.trim() === q.toLowerCase() ? 0.3 : 0) + 1.4 * Math.min(1, Math.log10(c.count) / 3) - i / 150; };
   const channels = all.map((c, i) => ({ c, v: near(c, i) })).sort((a, b) => b.v - a.v).map((x) => x.c);
-  return { channels, of: (d.total_pages ?? 1) > 1 ? (d.total_pages ?? 1) * 100 : channels.length, held: channels.reduce((n, c) => n + c.count, 0) };
+  return { channels, of: (d.total_pages ?? 1) > 1 ? (d.total_pages ?? 1) * 100 : channels.length, held: channels.reduce((n, c) => n + c.count, 0), exact: channels.filter((c) => hits(c) === 1).length };
 }
 /** one page of a channel, up to 100 items, its owner's order; only the pictures */
 export async function inside(c: { slug: string; title?: string }, page = 1): Promise<{ items: Candidate[]; channels: Channel[]; more: boolean; total: number }> {
@@ -85,13 +87,15 @@ export async function pictures(q: string, limit: number, offset = 0): Promise<{ 
   /* "channel/slug" is one channel, read on from where it stopped */
   const one = q.match(/^channel\/([\w-]+)$/)?.[1];
   if (one) { const c = await about(one), got: Candidate[] = []; let more = true, p = 1; for (; more && p <= 10 && got.length < offset + limit; p++) { const r = await inside(c, p); got.push(...r.items); more = r.more; } const items = got.slice(offset, offset + limit); return { items, total: c.count, exhausted: (!more || p > 10) && offset + items.length >= got.length }; }
-  const { channels, held } = await findChannels(q), out: Candidate[] = [], seen = new Set<string>(); let k = 0, failed: unknown = null, read = 0;
-  for (; k < ROUNDS && out.length < offset + limit; k++) {
-    const some = channels.slice(k * ROUND, (k + 1) * ROUND); if (!some.length) break;
+  const { channels, held, exact } = await findChannels(q), out: Candidate[] = [], seen = new Set<string>(); let k = 0, failed: unknown = null, read = 0;
+  /* channels that hold every word come first, and are never mixed with near misses */
+  const turns = [channels.slice(0, exact), channels.slice(exact)].flatMap((g) => Array.from({ length: Math.ceil(g.length / ROUND) }, (_, i) => g.slice(i * ROUND, (i + 1) * ROUND))).slice(0, ROUNDS);
+  for (; k < turns.length && out.length < offset + limit; k++) {
+    const some = turns[k];
     const lanes = (await Promise.all(some.map((c) => inside(c).then((r) => { read++; return r.items; }).catch((e) => { failed = e; return [] as Candidate[]; }))));
     for (let i = 0; lanes.some((l) => i < l.length); i++) for (const l of lanes) if (l[i] && !seen.has(l[i].remoteId)) { seen.add(l[i].remoteId); out.push(l[i]); }
   }
   if (!read && failed) throw failed;
-  const items = out.slice(offset, offset + limit), last = k * ROUND >= channels.length || k >= ROUNDS;
+  const items = out.slice(offset, offset + limit), last = k >= turns.length;
   return { items, total: held || null, exhausted: last && offset + items.length >= out.length };
 }
