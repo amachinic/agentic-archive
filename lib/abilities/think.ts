@@ -39,6 +39,8 @@ const ROLE = "You work in an image archive. You look closely, write plainly, and
 export async function think<T>(ask: string, o: { pics?: Pic[]; max?: number; fine?: boolean; temperature?: number } = {}): Promise<T> {
   const p = provider(), key = keyOf(p);
   if (!key) throw new NoModel();
+  /* without this a model is apt to number the pictures 0, 1, 2 */
+  if (/"id":0/.test(ask)) ask += "\nEvery id is the number after # in the records, never a position in the list.";
   const seen = o.pics?.length ? (await pool(o.pics, 8, (x) => carry(x, o.fine ? 1100 : 560))).filter((x) => !!x) : [];
   if (o.pics?.length && !seen.length) throw new Error("the pictures could not be read");
   const max = o.max ?? 2200;

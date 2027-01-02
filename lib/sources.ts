@@ -529,8 +529,11 @@ export function isBy(c: Candidate, artist: string): boolean {
   const words = plain(artist).split(/[^a-z0-9]+/).filter(Boolean);
   const last = words[words.length - 1];
   if (!last) return true;
-  /* on Are.na the name is as often on the channel as on the picture */
-  const said = plain(c.creator ?? c.title + " " + (c.channel ?? "")).split(/[^a-z0-9]+/);
+  /* on Are.na the name is as often on the channel as on the picture: one called
+     "artist: Georgia O'Keeffe" counts, "Inspired by Georgia O'Keeffe" doesn't */
+  const room = plain(c.channel ?? ""), rooms = room.split(/[^a-z0-9]+/).filter(Boolean);
+  if (rooms.length && rooms.length <= words.length + 2 && words.every((w) => rooms.includes(w)) && !/inspir|after|like|influence|fan/.test(room)) return true;
+  const said = plain(c.creator ?? c.title).split(/[^a-z0-9]+/);
   return said.includes(last) && (c.creator === null || words.every((w) => said.includes(w) || w.length < 3 || said.length === 1));
 }
 

@@ -5039,7 +5039,7 @@ export default function GraphView({
                         {" "}— a candidate opens at its source.
                       </span>
                       {lightTable.more && lightTable.items.length < STRIP_MAX && <button className="lt__more" disabled={ltBusy} onClick={() => void moreFinds()}>{ltBusy ? "Looking" : "Show more"}</button>}
-                      <button className="lt__go" onClick={() => setLtOpen(false)}>let go</button>
+                      <button className="lt__go" onClick={() => setLtOpen(false)}>Let go</button>
                     </div>
                   </aside>
                 )}

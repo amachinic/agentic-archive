@@ -42,7 +42,7 @@ async function pool<T>(jobs: (() => Promise<T>)[]) { let i = 0, bad = 0; await P
       for (let k = 0; k < more; k++) a = clean(await think<A>(ask + "\n\nYour draft:\n" + JSON.stringify(a) + "\n\nLook at the pictures again. Improve the draft: swap images that fit badly, sharpen the idea, correct anything untrue, and fix the order. Return the whole thing.", { pics, max: 2600 }));
       if (a.items.length < 3) throw new Error("too few items"); row.arms[name] = { title: a.title, idea: a.idea, intro: a.intro, items: a.items, seconds: (Date.now() - t) / 1000 };
     };
-    const jobs = store.rows.flatMap((row) => [["together", () => together(row)], ["once", () => plain(row, "once", 0)], ["retry", () => plain(row, "retry", 2)], ["again", () => plain(row, "again", 0)]] as [string, () => Promise<void>][]).map((x, i) => ({ x, row: store.rows[Math.floor(i / 4)] })).filter(({ x, row }) => !row.arms[x[0]]).map(({ x }) => () => twice(x[1]));
+    const jobs = store.rows.flatMap((row) => [["together", () => together(row)], ["once", () => plain(row, "once", 0)], ["retry", () => plain(row, "retry", 8)], ["again", () => plain(row, "again", 0)]] as [string, () => Promise<void>][]).map((x, i) => ({ x, row: store.rows[Math.floor(i / 4)] })).filter(({ x, row }) => !row.arms[x[0]]).map(({ x }) => () => twice(x[1]));
     console.log(jobs.length + " to make"); await pool(jobs);
     for (const r of store.rows) console.log(r.topic, "|", r.task, "|", Object.entries(r.arms).map(([k, m]) => k + " " + m.items.length + " images " + words(m) + " words").join(", "));
   }

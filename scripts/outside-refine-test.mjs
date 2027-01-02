@@ -22,10 +22,10 @@ async function api() {
     refine({ base: "oskar schlemmer", colour: "blue", light: "high contrast" }), refine({ base: "oskar schlemmer", from: 1200, to: 1300, sources: ["cleveland"] }),
     refine({ base: "landscape", mediums: ["painting"], sources: ["met", "cleveland"] }),
   ]);
-  const by = (d) => (d.candidates?.items ?? []).map((c) => c.source + ": " + (c.creator ?? c.title));
+  const by = (d) => (d.candidates?.items ?? []).map((c) => c.source + ": " + (c.creator ?? c.title) + (c.channel ? " in " + c.channel : ""));
   ok("an artist's search keeps only that artist", by(all).length > 4 && by(all).every((x) => /schlemmer/i.test(x)), by(all));
   ok("and says how many, truthfully", all.reply?.startsWith(by(all).length + " images for oskar schlemmer"), all.reply);
-  ok("a colour is measured, and still theirs", by(blue).length > 0 && by(blue).every((x) => /keeffe/i.test(x)), [blue.reply, by(blue)]);
+  ok("a colour is measured, and still theirs", by(blue).length > 0 && by(blue).every((x) => /keeffe/i.test(x.replace(/inspired by.*/i, ""))), [blue.reply, by(blue)]);
   ok("what was asked in the first place gives an answer that matches the panel", both.candidates ? both.reply.startsWith(both.candidates.items.length + " image") : /^Nothing matches/.test(both.reply), both.reply);
   ok("nothing found is said, and nothing sent to the panel", none.candidates === null && /^Nothing/.test(none.reply), none.reply);
   ok("a theme refines too, and the Met brings some or is said to be silent", by(keeffe).some((x) => x.startsWith("met")) || /No answer from the Met/.test(keeffe.reply), [keeffe.reply, keeffe.toolLog?.[0]?.result?.slice(0, 600)]);

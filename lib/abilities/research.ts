@@ -4,9 +4,10 @@
   Every statement here has a source beside it. Where two sources are asked
   for, both are named; where the trail stops, that is said.
 */
+import sharp from "sharp";
 import { hammingHex } from "../imaging";
 import { fold } from "../tasks";
-import { isBy, searchConnected, type Candidate } from "../sources";
+import { AIC_UA, isBy, searchConnected, type Candidate } from "../sources";
 import type { Ability, Block, Ctx, Result, Tie } from "./types";
 import { groupFor, library, line, listed, lookAt, many, nameCase, needGroup, needImage, pool, rec, step, theImage, upper, bytes, type Look, type Rec } from "./records";
 import { canThink, checked, hollow, strangers, STYLE, termsFor, think, without, words, type Pic } from "./think";
@@ -33,13 +34,21 @@ const outside = (ctx: Ctx, q: string, o: { limit?: number; from?: number; to?: n
   ctx.sources.length ? searchConnected(q, { limit: o.limit ?? 10, allow: ctx.sources, years: o.from || o.to ? { from: o.from, to: o.to } : null }).then((r) => r.results).catch((): Candidate[] => []) : Promise.resolve([] as Candidate[]);
 
 /** a find’s picture, measured; null when its host won’t hand it over */
+/* the Art Institute answers 403 to a picture request without its own header */
+const ASKING = { Accept: "image/*", "User-Agent": "ImageArchiveClient/1.0 (research tool)", "AIC-User-Agent": AIC_UA };
 async function lookFind(c: Candidate): Promise<Look | null> {
   const inline = c.preview?.match(/^data:image\/\w+;base64,(.+)$/)?.[1], url = c.thumbUrl?.startsWith("/api/sources/thumb?url=") ? decodeURIComponent(c.thumbUrl.split("url=")[1]) : c.thumbUrl;
   if (url?.startsWith("https://")) {
-    const r = await fetch(url, { headers: { Accept: "image/*", "User-Agent": "ImageArchiveClient/1.0 (research tool)" }, signal: AbortSignal.timeout(7000) }).catch(() => null);
+    const r = await fetch(url, { headers: ASKING, signal: AbortSignal.timeout(7000) }).catch(() => null);
     if (r?.ok) return lookAt(Buffer.from(await r.arrayBuffer())).catch(() => null);
   }
   return inline ? lookAt(Buffer.from(inline, "base64")).catch(() => null) : null;
+}
+/** a find's picture as a small copy a model can be shown; museums refuse a model's own fetch */
+export async function showFind(c: Candidate): Promise<string | null> {
+  const url = c.thumbUrl?.startsWith("/api/sources/thumb?url=") ? decodeURIComponent(c.thumbUrl.split("url=")[1]) : c.thumbUrl; if (!url?.startsWith("https://")) return c.preview ?? null;
+  const r = await fetch(url, { headers: ASKING, signal: AbortSignal.timeout(6000) }).catch(() => null); if (!r?.ok) return null;
+  return sharp(Buffer.from(await r.arrayBuffer()), { failOn: "none", limitInputPixels: 80_000_000 }).resize(300, 300, { fit: "inside" }).flatten({ background: "#fff" }).jpeg({ quality: 74 }).toBuffer().then((b) => "data:image/jpeg;base64," + b.toString("base64")).catch(() => null);
 }
 /** 0 the same picture, 1 nothing alike */
 const differ = (a: Look, b: Look) => 0.62 * (hammingHex(a.hash, b.hash) / 40) + 0.16 * Math.abs(a.light - b.light) * 2 + 0.12 * Math.abs(a.colour - b.colour) * 3 + 0.1 * Math.abs(a.contrast - b.contrast);

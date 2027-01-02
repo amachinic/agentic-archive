@@ -411,18 +411,18 @@ export const DEFINITIONS: Record<string, SkillDefinition> = {
   essay: {
     when: "You have a subject and want something finished.",
     needs: "A subject, or a group of four or more.",
-    does: ["Read the group and name its idea.", "Put the images that show it in order.", "Write the words, check them, and add the references."],
+    does: ["Look at every candidate, then plan a route through the best.", "Read each chosen picture close up, and look up its maker.", "Write it, then read it as a critic: swap, cut, reorder, mend.", "Check every label against its picture, and write the opening last."],
     get: "Images in order, with an argument and sources. It opens as a page.",
-    limits: "About ten images. The idea is a reading, not a fact.",
+    limits: "Six to nine images. The idea is a reading, not a fact.",
     good: "Every image earns its place, and it says what was left out.",
   },
   attribution: {
     when: "An image has no maker, or you doubt the one it has.",
     needs: "An open image.",
-    does: ["Look at the picture for a signature, words and style.", "Check each possible name against dates and museums.", "Look for the same picture in a museum."],
+    does: ["Look at the picture for a signature, words and style.", "Check each possible name against dates and museums.", "Look for the same picture in a museum.", "Look again beside works by each name, and try to prove it wrong."],
     get: "Settled, probable, or “I can’t say”, with the evidence.",
     limits: "Most end in “I can’t say”.",
-    good: "Style alone is never enough to settle it.",
+    good: "Only a museum’s own record settles it. Anything less is called probable.",
   },
   vocabulary: {
     when: "The list of keyterms has fallen behind the archive.",
@@ -435,10 +435,10 @@ export const DEFINITIONS: Record<string, SkillDefinition> = {
   fillgap: {
     when: "You know something is missing and want it found.",
     needs: "A connected museum. Name the gap, or let it find one.",
-    does: ["Find the clearest gap.", "Search the museums for it.", "Show what is free to keep."],
+    does: ["Find the clearest gap.", "Search the museums for it, in a catalogue’s own words.", "Look at what came back, and drop what isn’t one.", "Show what is free to keep first."],
     get: "Museum finds beside the canvas. The full build can add them.",
-    limits: "A museum can file a work under a word it barely shows, so look first.",
-    good: "Everything offered has a licence that allows a copy.",
+    limits: "It looks at the first 64 finds. A rare thing may still be missed.",
+    good: "Every find was looked at, and its licence is shown.",
   },
   taste: {
     when: "You want suggestions that suit you, and to know why.",
@@ -459,9 +459,9 @@ export const DEFINITIONS: Record<string, SkillDefinition> = {
   exhibition: {
     when: "You want a whole show from one idea.",
     needs: "A claim or a subject, or a group.",
-    does: ["Make the argument, and pick images for and against.", "Set the pace and hang the wall.", "Write the text, then check what may be shown."],
+    does: ["Leave out what may not be shown.", "Look at every candidate, take a position, and pick images for and against.", "Read each one close up, write, then mend it as a critic.", "Check the labels, write the opening last, and hang the wall."],
     get: "A show on one page: the case, the wall, the labels, the references, and what still needs clearing.",
-    limits: "Seven to twelve images. It takes the longest of all.",
+    limits: "Six to nine images. It takes the longest of all.",
     good: "It says where its own argument is weak.",
   },
 };
