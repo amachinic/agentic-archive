@@ -145,6 +145,8 @@ type Candidate = {
   source: string; remoteId: string; title: string;
   creator: string | null; pageUrl: string | null; thumbUrl: string | null;
   licence: string | null; keepable: boolean;
+  /** the Are.na channel it came from */
+  channel?: string;
 };
 
 type CanvasState = { promptIds: number[] | null; fieldSort: FieldSortMode | null; filterTags: string[]; search: string };
@@ -544,7 +546,10 @@ const SOURCE_NAME: Record<string, string> = {
    past that it is a warehouse, and nobody is looking at image 900. */
 const STRIP_MAX = 1000;
 
+type FindMore = { q: string; only: string[]; medium?: string; from?: number; to?: number; key: string };
 type LightTable = { query: string; items: Candidate[]; totals?: Record<string, number>; narrowed?: string;
+  /* the search behind it, for the panel to go on with; absent when there is no more */
+  more?: FindMore;
   /* when this set replaced the last: a new one starts at its top */
   at?: number };
 type RefineAsk = { base: string; colour: string | null; light: string | null; mediums: string[]; from: number | null; to: number | null; sources: string[]; said: string };
@@ -560,10 +565,10 @@ type RefineAsk = { base: string; colour: string | null; light: string | null; me
 */
 function mergeCandidates(
   prev: LightTable | null,
-  next: { query?: unknown; items: Candidate[]; totals?: Record<string, number>; pulled?: boolean; narrowed?: string },
+  next: { query?: unknown; items: Candidate[]; totals?: Record<string, number>; pulled?: boolean; narrowed?: string; more?: FindMore },
 ): LightTable {
   const query = String(next.query ?? "");
-  if (!prev || !next.pulled) return { query, items: next.items.slice(0, STRIP_MAX), totals: next.totals ?? {}, at: Date.now(), ...(next.narrowed ? { narrowed: next.narrowed } : {}) };
+  if (!prev || !next.pulled) return { query, items: next.items.slice(0, STRIP_MAX), totals: next.totals ?? {}, at: Date.now(), ...(next.more ? { more: next.more } : {}), ...(next.narrowed ? { narrowed: next.narrowed } : {}) };
   const totals = { ...(prev.totals ?? {}), ...(next.totals ?? {}) };
   const seen = new Set(prev.items.map((c) => c.source + ":" + c.remoteId));
   const items = prev.items.slice();
@@ -575,7 +580,7 @@ function mergeCandidates(
   /* the label keeps every distinct probe behind the strip, not just the
      last pull's wording */
   const label = [...new Set([...prev.query.split(", "), ...query.split(", ")].filter(Boolean))].join(", ");
-  return { ...prev, query: label, items, totals };
+  return { ...prev, query: label, items, totals, more: next.more };
 }
 
 /** the panel as a stretch of the chat left it, and how far it had read */
@@ -1018,6 +1023,7 @@ export default function GraphView({
      the moment the historian's row starts playing — and holds the images;
      the thread keeps only a one-line trace that can reopen it. */
   const [lightTable, setLightTable] = useState<LightTable | null>(null);
+  const [ltBusy, setLtBusy] = useState(false);
   /* The search's odometer, held here because the server holds nothing between
      requests: query → source → how many that source has already handed over.
      Echoed back on every turn, which is the whole reason "pull more" can
@@ -3313,6 +3319,23 @@ export default function GraphView({
     }
   }
 
+  /* the panel goes on with its own search: no model, and the same mark the
+     chat reads, so neither serves the other's pictures twice */
+  async function moreFinds() {
+    const t = lightTable, m = t?.more; if (!t || !m || ltBusy) return;
+    setLtBusy(true);
+    try {
+      const mark = continuationRef.current[m.key] ?? {}, p = new URLSearchParams({ q: m.q, limit: m.only.length === 1 && m.only[0] === "arena" ? "100" : "20", at: m.only.map((s) => s + ":" + (mark[s] ?? 0)).join(",") });
+      if (m.medium) p.set("medium", m.medium); if (m.from) p.set("from", String(m.from)); if (m.to) p.set("to", String(m.to));
+      const r = await fetch("/api/sources/search?" + p), d = await r.json(); if (!r.ok) throw new Error(d.error);
+      const now = { ...mark }; for (const c of d.consumed as { source: string; consumed: number }[]) now[c.source] = (now[c.source] ?? 0) + c.consumed;
+      continuationRef.current = { ...continuationRef.current, [m.key]: now };
+      const dry = [...(d.exhausted as string[]), ...(d.failed as { source: string }[]).map((f) => f.source)], only = m.only.filter((s) => !dry.includes(s));
+      setLightTable((was) => (was && was.at === t.at ? mergeCandidates(was, { query: t.query, items: d.results, pulled: true, ...(only.length ? { more: { ...m, only } } : {}) }) : was));
+      logLedger("research", "went on with “" + m.q + "” · " + d.results.length + " more");
+    } catch { setLightTable((was) => (was && was.at === t.at ? { ...was, more: undefined } : was)); } finally { setLtBusy(false); }
+  }
+
   async function acceptProposal(index: number) {
     const p = thread[index];
     if (!p || p.type !== "proposal" || p.status !== "pending") return;
@@ -4997,6 +5020,7 @@ export default function GraphView({
                             <span className="lt__src">{c.source}{c.keepable ? " · CC0" : ""}</span>
                           </span>
                           <span className="lt__cap">{c.title}</span>
+                          {c.channel && <span className="lt__cap lt__in">in {c.channel}</span>}
                         </a>
                       ))}
                     </div>
@@ -5014,6 +5038,7 @@ export default function GraphView({
                         })()}
                         {" "}— a candidate opens at its source.
                       </span>
+                      {lightTable.more && lightTable.items.length < STRIP_MAX && <button className="lt__more" disabled={ltBusy} onClick={() => void moreFinds()}>{ltBusy ? "Looking" : "Show more"}</button>}
                       <button className="lt__go" onClick={() => setLtOpen(false)}>let go</button>
                     </div>
                   </aside>

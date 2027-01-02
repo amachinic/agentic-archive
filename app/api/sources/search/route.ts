@@ -21,7 +21,9 @@ export async function GET(req: Request) {
   const medium = (MEDIUMS as string[]).includes(url.searchParams.get("medium") ?? "")
     ? url.searchParams.get("medium") as Medium
     : null;
-  const limit = Math.max(1, Math.min(40, Number(url.searchParams.get("limit")) || 12));
+  const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 12));
+  /* going on from before: ?at=arena:60,met:24 asks only those, each from its own mark */
+  const at = Object.fromEntries((url.searchParams.get("at") ?? "").split(",").map((x) => x.split(":")).filter(([id, n]) => SOURCE_BY_ID.has(id as SourceId) && Number(n) >= 0 && Number(n) < 5000).map(([id, n]) => [id, Math.trunc(Number(n))])) as Partial<Record<SourceId, number>>, asked = Object.keys(at) as SourceId[];
   if (!q) return Response.json({ error: "a query is required" }, { status: 400 });
 
   if (only && !listConnections().some((c) => c.id === only && c.status !== "off")) {
@@ -34,7 +36,7 @@ export async function GET(req: Request) {
   /* a period of creation in years, either end open: ?from=1920&to=1959 */
   const yr = (k: string) => { const n = Math.trunc(Number(url.searchParams.get(k))); return Number.isFinite(n) && n > 0 ? n : null; };
   const years = yr("from") != null || yr("to") != null ? { from: yr("from"), to: yr("to") } : null;
-  const { results, searched, failed, unfaceted } = await searchConnected(q, { limit, only, medium, years });
+  const { results, searched, failed, unfaceted, consumed, exhausted } = await searchConnected(q, { limit, only, medium, years, ...(asked.length ? { offsets: at, allow: asked } : {}) });
 
   return Response.json({
     query: q,
@@ -42,7 +44,8 @@ export async function GET(req: Request) {
     searched: searched.length,
     found: results.length,
     keepable: results.filter((r) => r.keepable).length,
-    results,
+    results: asked.length ? results.map(({ preview: _p, ...r }) => r) : results,
+    ...(asked.length ? { consumed, exhausted } : {}),
     failed: failed.map((f) => ({ ...f, name: SOURCE_BY_ID.get(f.source)?.name ?? f.source })),
   });
 }

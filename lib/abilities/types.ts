@@ -53,6 +53,9 @@ export type Piece = {
   note?: string;
 };
 
+/** how to go on with an outside search without asking a model again */
+export type More = { q: string; only: string; taken: number };
+
 export type Step = { ability: string; detail: string; result: string; miss?: boolean };
 
 export type Result = {
@@ -61,7 +64,7 @@ export type Result = {
   /** what the canvas should show */
   ids?: number[];
   ordered?: boolean;
-  finds?: { query: string; items: Candidate[] };
+  finds?: { query: string; items: Candidate[]; total?: number; more?: More };
   steps: Step[];
   /** it could not start: what it needs, and ways to give it */
   need?: { key: string; label: string; sub?: string }[];

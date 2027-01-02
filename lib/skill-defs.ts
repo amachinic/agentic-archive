@@ -256,6 +256,14 @@ export const DEFINITIONS: Record<string, SkillDefinition> = {
     limits: "Only free material from the Internet Archive. If nothing belongs, it says so.",
     good: "Each one is linked to the images by more than a word.",
   },
+  channels: {
+    when: "You want to wander: a mood, a scene or a style that no museum files under a word.",
+    needs: "A subject, or the address of an Are.na channel or picture.",
+    does: ["Find the channels people made on the subject.", "Mix pictures from several, so one person’s taste doesn’t fill the answer.", "Open a channel, and see which others hold the same pictures."],
+    get: "Channels to open, and their pictures beside the canvas.",
+    limits: "Public channels only. Are.na records no rights, so nothing from it can be kept: follow it to the original.",
+    good: "Each step leads somewhere the first search would not have found.",
+  },
   fromimage: {
     when: "You have a picture and don’t know where it is from.",
     needs: "An open image, or one you add with the plus button.",

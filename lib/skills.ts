@@ -81,6 +81,7 @@ export const SKILLS: SkillDef[] = [
     areas: [
       { id: "lookout", name: "Search", does: "Reach the museums and Are.na.", caps: [
         { id: "museums", name: "Search the museums", does: "Searches every connected source and shows the finds beside the canvas.", stage: 0, tool: "search_outside", say: "search the museums for chairs" },
+        { id: "channels", name: "Walk Are.na", does: "Opens the channels people made on a subject, and follows a picture or a channel to its neighbours.", stage: 0, tool: "use_ability", needs: ["museums"], say: "show Are.na channels about brutalism" },
         { id: "angles", name: "Try several angles", does: "Searches again with synonyms, movements and named artists, because a catalogue only matches its own words.", stage: 0, needs: ["museums"] },
         { id: "narrow", name: "Narrow the finds", does: "Refines by colour, light, period, kind or source.", stage: 0, needs: ["museums"] },
         { id: "fromimage", name: "Search from an image", does: "Finds where a picture comes from, starting with the picture.", stage: 0, tool: "use_ability", needs: ["museums"], say: "where is this from?" },

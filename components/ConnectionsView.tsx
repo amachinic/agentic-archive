@@ -73,13 +73,14 @@ const CATEGORIES: Category[] = [
     sources: [
       {
         id: "arena", glyph: "A", name: "Are.na", host: "api.are.na", auth: "none",
-        line: "Open API, no key. Searches public channels and reads their blocks.",
+        line: "No key. Finds public channels, opens them, and follows a picture to the other channels it was saved in.",
         metadata: ["full", "block titles and the channel each one sits in"],
         images: ["full", "thumbnails resolve, though many blocks are re-posted from elsewhere"],
         keep: ["none", "no licence metadata at all — treat a block as a lead to its original source"],
         setup: [
           "Nothing to obtain. Public channels and their contents answer without a credential.",
-          "Block search is the one gated part of their API, so Atlas searches channels and reads what is in them.",
+          "Searching every picture at once needs a paid Are.na account, so Atlas finds channels and reads what is in them.",
+          "A guest may look 30 times a minute, and copying in bulk is against their terms, so Atlas reads only what you ask for.",
         ],
         docs: "https://dev.are.na/documentation",
       },

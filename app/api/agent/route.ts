@@ -233,7 +233,8 @@ const TOOLS = [
 
    The point of the split is that the agent never has to guess how much the
    human wants. It shows a preview, says what exists behind it, and waits. */
-const CANDIDATE_CAP = 40;
+const CANDIDATE_CAP = 60;
+const allDryYet = (dry: string[], asked: string[]) => asked.every((s) => dry.includes(s));
 const PULL_CHUNK = 120;
 const STRIP_MAX = 1000;
 /* Per PROBE. The old shape was a flat 4 per source — a QUOTA, which assumed
@@ -249,8 +250,10 @@ const STRIP_MAX = 1000;
    little), and the merged sweep is trimmed back to the target round-robin
    across the sources that answered, so a fat source deepens a thin probe
    but can never crowd the others off the strip. */
-const OUTSIDE_PROBE_TARGET = 12;
-const OUTSIDE_SINGLE_LIMIT = 12;
+const OUTSIDE_PROBE_TARGET = 24;
+const OUTSIDE_SINGLE_LIMIT = 24;
+/* Are.na hands over a hundred in one request, so a look there can be wider */
+const ARENA_LIMIT = 60, ARENA_PULL = 100;
 /* per source on a deliberate pull — deeper than a preview, still inside what
    the slowest source will serve without refusing */
 const OUTSIDE_PULL_LIMIT = 24;
@@ -500,7 +503,7 @@ export async function POST(req: Request) {
        totals: per source, the LARGEST population any probe this turn
        matched there — "at least this much exists", never a sum of
        overlapping probes. */
-    candidates: { query: string; items: Candidate[]; totals?: Record<string, number>; pulled?: boolean; narrowed?: string } | null;
+    candidates: { query: string; items: Candidate[]; totals?: Record<string, number>; pulled?: boolean; narrowed?: string; more?: { q: string; only: string[]; medium?: string; from?: number; to?: number; key: string } } | null;
     /* list_tags: which images the tag list covers. The panel draws the list
        itself from the field data it already holds (every node carries its
        tags), so only the scope travels: null is the whole library. */
@@ -563,7 +566,10 @@ export async function POST(req: Request) {
     for (const x of r.steps) toolLog.push({ tool: "ability:" + x.ability, args: { detail: x.detail }, result: JSON.stringify({ said: x.result, miss: !!x.miss }) });
     if (r.piece) out.pieces.push(r.piece);
     if (r.need?.length) out.next = r.need;
-    if (r.finds?.items.length) out.candidates = { query: r.finds.query, items: r.finds.items };
+    if (r.finds?.items.length) {
+      out.candidates = { query: r.finds.query, items: r.finds.items, ...(r.finds.total ? { totals: { arena: r.finds.total } } : {}) };
+      if (r.finds.more) { const { q, only, taken } = r.finds.more; out.candidates.more = { q, only: [only], key: q + " " }; consumed[q + " "] = { [only]: taken }; }
+    }
     if (r.ids?.length) {
       const title = new Map((conn.prepare("SELECT id, ai_title, filename FROM images WHERE id IN (" + r.ids.map(() => "?").join(",") + ")").all(...r.ids) as { id: number; ai_title: string | null; filename: string }[]).map((x) => [x.id, (x.ai_title || x.filename).slice(0, 40)]));
       ws = r.ids.filter((i) => title.has(i)).map((i) => ({ id: i, title: title.get(i)! }));
@@ -886,7 +892,8 @@ export async function POST(req: Request) {
            on (measured), so 24 is a chunk that arrives inside one request
            rather than an order the source refuses. */
         const per = only
-          ? Math.min(40, picky ? 40 : wantThisTurn || (isMore ? OUTSIDE_PULL_LIMIT : OUTSIDE_SINGLE_LIMIT))
+          ? only === "arena" ? Math.min(ARENA_PULL, wantThisTurn || (isMore ? ARENA_PULL : ARENA_LIMIT))
+          : Math.min(40, picky ? 40 : wantThisTurn || (isMore ? OUTSIDE_PULL_LIMIT : OUTSIDE_SINGLE_LIMIT))
           : picky ? 30
           : Math.min(40, wantThisTurn
               ? Math.ceil(wantThisTurn / Math.max(1, (picked ?? outsideSources).length))
@@ -1002,6 +1009,9 @@ export async function POST(req: Request) {
            onto what it already shows rather than replace it, or a pull would
            cost the human the preview they were pulling from */
         out.candidates = { query: [...probes].join(", "), items: held, totals: heldTotals, pulled: isMore || out.candidates?.pulled === true };
+        /* the panel can go on with the last plain search by itself; one that was
+           measured by eye (a colour, a person) has to come back through here */
+        if (!picky && !allDryYet(exhausted, searched)) out.candidates.more = { q, only: searched.filter((s) => !exhausted.includes(s)), ...(medium ? { medium } : {}), ...(years?.from ? { from: years.from } : {}), ...(years?.to ? { to: years.to } : {}), key: odo };
 
         const perSource: Record<string, number> = {};
         for (const c of results) perSource[c.source] = (perSource[c.source] ?? 0) + 1;

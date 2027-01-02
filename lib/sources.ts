@@ -13,6 +13,7 @@
   the rest of Atlas never has to know whose JSON it came from.
 */
 import { tokenFor, listConnections, type SourceId } from "./connections";
+import { findChannels, pictures } from "./arena";
 
 export type Candidate = {
   source: SourceId;
@@ -29,6 +30,8 @@ export type Candidate = {
   /** a few pixels of the picture, when the record itself carries them; read
       for colour (lib/tone.ts) and dropped before anything is sent on */
   preview?: string;
+  /** the Are.na channel it was found in */
+  channel?: string;
 };
 
 export type Probe = { detail: string; account?: string | null };
@@ -438,110 +441,11 @@ const europeana: Adapter = {
 };
 
 /* ------------------------------------------------------------- Are.na
-   Keyless, but not by the obvious route. Measured against the live API:
-   /v2/me is 410 GONE, and /v2/search/blocks answers 403 without a token --
-   block search is the part they gate. What IS open is /v2/search (which
-   returns channels) and /v2/channels/{slug}/contents, so the working path is
-   to find channels for the query and read their contents. Four requests
-   instead of one, and no credential at all. */
-const ARENA = "https://api.are.na/v2";
-
-type ArenaBlock = {
-  id: number; class?: string; title?: string | null; generated_title?: string | null;
-  source?: { url?: string } | null;
-  image?: { thumb?: { url?: string }; display?: { url?: string }; original?: { url?: string } } | null;
-};
-
+   lib/arena.ts says how it is laid out, and what a guest may read. */
 const arena: Adapter = {
   id: "arena",
-  async probe() {
-    const d = await getJson<{ channels?: unknown[] }>(ARENA + "/channels?per=1");
-    return { detail: Array.isArray(d.channels) ? "public channels reachable" : "reachable" };
-  },
-  async search(q, limit, _medium, offset = 0) {
-    const out: Candidate[] = [];
-    const seen = new Set<number>();
-    /* continuation re-walks the same deterministic route — search blocks,
-       then channels in the API's order, paginated — and skips the first
-       `offset` images it meets. A few pages are re-fetched to get past the
-       skip; the page budget below grows to cover them. */
-    let toSkip = offset;
-    const push = (b: ArenaBlock) => {
-      const thumb = b.image?.thumb?.url;
-      if (!thumb || seen.has(b.id) || out.length >= limit) return;
-      if (toSkip > 0) { toSkip--; seen.add(b.id); return; }
-      seen.add(b.id);
-      out.push({
-        source: "arena", remoteId: String(b.id),
-        title: b.title || b.generated_title || "Untitled",
-        creator: null,
-        pageUrl: b.source?.url ?? "https://www.are.na/block/" + b.id,
-        thumbUrl: thumb,
-        /* Are.na attaches no rights to a block, so nothing from it is ever
-           keepable: it is a lead back to an original, not an acquisition */
-        fullUrl: null,
-        licence: null,
-        keepable: false,
-      });
-    };
-    /* /v2/search answers keyless with BLOCKS as well as channels — measured:
-       a compound query ("melancholic dark muted") that matches no channel
-       NAME still returns image blocks here. But for a MOOD the proportions
-       are the other way round, and by a mile (measured 31 Aug 2026):
-       "sad" text-matches 10 blocks, while the same search surfaces 12
-       channels holding ~1,600 blocks between them; "melancholy" matches 11
-       blocks against 824 held in channels. Are.na's blocks are mostly
-       untitled images — text search cannot see them — and its wealth is the
-       human curation: someone already spent an evening filling a channel
-       called mad-ting-sad-ting. So the blocks open the answer and the
-       CHANNELS are the answer: walked several deep, paginated ("closed"
-       status means others cannot add, the contents read fine keyless), each
-       carrying a length field that finally gives this source an honest
-       population — which is what lets the agent see it only skimmed. */
-    const s = await getJson<{
-      blocks?: ArenaBlock[] | null;
-      channels?: Array<{ slug?: string; length?: number; status?: string }>;
-    }>(ARENA + "/search?per=" + Math.min(24, Math.max(12, limit * 2)) + "&q=" + encodeURIComponent(q));
-    for (const b of s.blocks ?? []) push(b);
-    /* what the query MATCHED, as against what was walked: the text-matched
-       blocks plus every matched channel's holdings. Approximate — a channel
-       holds text and links too — but the right order of magnitude, where
-       null taught the agent that eight was all there was. */
-    const population =
-      (s.blocks ?? []).length +
-      (s.channels ?? []).reduce((a, c) => a + (typeof c.length === "number" ? c.length : 0), 0);
-    /* keep the API's relevance order; skip shells too small to be curation */
-    const channels = (s.channels ?? [])
-      .filter((c): c is { slug: string; length?: number } => Boolean(c.slug) && (c.length ?? 0) >= 8)
-      .slice(0, 5);
-    /* pagination is bounded by REQUESTS, not channels, so one giant channel
-       cannot eat the whole budget and a page of text blocks costs a retry
-       elsewhere rather than the search. A continuation earns extra budget to
-       re-cross the ground it is skipping, and deeper pages per channel to
-       reach the fresh ground beyond it. */
-    let pageBudget = Math.min(16, 8 + Math.ceil(offset / 24));
-    const pagesPerChannel = Math.min(8, 3 + Math.ceil(offset / 24));
-    let walkedDry = true;
-    for (const ch of channels) {
-      if (out.length >= limit || pageBudget <= 0) { walkedDry = false; break; }
-      const pages = Math.min(pagesPerChannel, Math.max(1, Math.ceil((ch.length ?? 24) / 24)));
-      for (let page = 1; page <= pages && out.length < limit && pageBudget > 0; page++) {
-        pageBudget--;
-        try {
-          /* a channel's first blocks are often text and links; walk full
-             pages so the IMAGES in it are actually reached (measured) */
-          const c = await getJson<{ contents?: ArenaBlock[] | null }>(
-            ARENA + "/channels/" + encodeURIComponent(ch.slug) + "/contents?per=24&page=" + page);
-          if (!(c.contents ?? []).length) break;
-          for (const b of c.contents ?? []) push(b);
-        } catch { break; /* a private or empty channel must not fail the search */ }
-      }
-      if (out.length >= limit || pageBudget <= 0) { walkedDry = false; break; }
-    }
-    /* dry only when the walk finished every channel it knew with room to
-       spare — a budget-stopped walk has more behind it, not less */
-    return { items: out, total: population || null, exhausted: walkedDry && out.length < limit };
-  },
+  async probe() { const { of } = await findChannels("archive"); return { detail: of ? "public channels reachable" : "reachable" }; },
+  search: (q, limit, _medium, offset = 0) => pictures(q, limit, offset),
 };
 
 /* ---------------------------------------------------------- Pinterest */
@@ -667,7 +571,7 @@ export async function searchConnected(
     offsets?: Partial<Record<SourceId, number>> | null;
   } = {},
 ): Promise<OutsideSearch> {
-  const limit = Math.max(1, Math.min(40, opts.limit ?? 12));
+  const limit = Math.max(1, Math.min(100, opts.limit ?? 12));
   /* `allow` is the caller's own gate, and it NARROWS the connected set —
      it can never widen it. The agent passes the sources it was actually
      allowed this turn (the reader may have switched some off), and without
