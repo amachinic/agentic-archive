@@ -5020,7 +5020,7 @@ export default function GraphView({
                             <span className="lt__src">{c.source}{c.keepable ? " · CC0" : ""}</span>
                           </span>
                           <span className="lt__cap">{c.title}</span>
-                          {c.channel && <span className="lt__cap lt__in">in {c.channel}</span>}
+                          {c.channel && <span className="lt__in">in {c.channel}</span>}
                         </a>
                       ))}
                     </div>

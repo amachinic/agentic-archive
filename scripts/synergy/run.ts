@@ -14,7 +14,7 @@ let calls = 0;
 type Part = { type: "text"; text: string } | { type: "image"; source: { type: "base64"; media_type: string; data: string } };
 function claude(model: string, content: Part[]): Promise<Record<string, unknown>> {
   return new Promise((res, rej) => {
-    const cp = spawn("claude", ["-p", "--model", model, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--tools", "\"\"", "--system-prompt", "\"You answer with one JSON object and nothing else.\""], { shell: true, windowsHide: true, cwd: process.env.TEMP });
+    const cp = spawn("claude", ["-p", "--model", model, "--effort", "low", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--tools", "\"\"", "--system-prompt", "\"You answer with one JSON object and nothing else.\""], { shell: true, windowsHide: true, cwd: process.env.TEMP });
     let o = ""; const t = setTimeout(() => { cp.kill(); rej(new Error("timeout")); }, 150_000); cp.stdout.on("data", (d) => (o += d));
     cp.on("close", () => { clearTimeout(t); calls++; try { const r = o.split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((x) => x?.type === "result"); const s = String(r.result); res(JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1))); } catch { rej(new Error("unreadable: " + o.slice(-200))); } });
     cp.stdin.end(JSON.stringify({ type: "user", message: { role: "user", content } }) + "\n");

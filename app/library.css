@@ -3373,7 +3373,7 @@ body.chat-resizing { cursor: col-resize; user-select: none; }
 .docs__jobs[open] { padding-bottom: 16px; }
 .docs__jobs[open] table { animation: content-in 260ms var(--motion-ease) both; }
 @media (max-width: 700px) { .docs__jobs summary { grid-template-columns: 84px minmax(0, 1fr) auto; } }
-.lt__in { color: var(--text-muted); margin-top: -3px; }
+.lt__in { font-size: var(--font-body-xs); color: var(--text-muted); margin-top: -3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lt__more { height: 28px; padding: 0 12px; border: 0; border-radius: 99px; flex: none; cursor: pointer; font-size: var(--font-body-xs); background: color-mix(in srgb, var(--text-primary) 9%, transparent); color: var(--text-primary); transition: background var(--motion-duration) var(--motion-ease); }
 .lt__more:hover { background: color-mix(in srgb, var(--text-primary) 16%, transparent); }
 .lt__more:disabled { opacity: 0.55; cursor: default; }

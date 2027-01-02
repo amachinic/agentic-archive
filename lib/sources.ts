@@ -529,7 +529,8 @@ export function isBy(c: Candidate, artist: string): boolean {
   const words = plain(artist).split(/[^a-z0-9]+/).filter(Boolean);
   const last = words[words.length - 1];
   if (!last) return true;
-  const said = plain(c.creator ?? c.title).split(/[^a-z0-9]+/);
+  /* on Are.na the name is as often on the channel as on the picture */
+  const said = plain(c.creator ?? c.title + " " + (c.channel ?? "")).split(/[^a-z0-9]+/);
   return said.includes(last) && (c.creator === null || words.every((w) => said.includes(w) || w.length < 3 || said.length === 1));
 }
 

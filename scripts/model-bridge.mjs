@@ -41,7 +41,7 @@ function ask(prompt) {
     /* shell:true because Windows will not spawn a .cmd shim without one.
        Safe here: the only arguments are these two literals — the prompt,
        which is huge and full of quotes, never touches the command line. */
-    const cp = spawn("claude", ["-p", "--model", MODEL], { windowsHide: true, shell: true });
+    const cp = spawn("claude", ["-p", "--model", MODEL, ...(process.env.BRIDGE_EFFORT ? ["--effort", process.env.BRIDGE_EFFORT] : [])], { windowsHide: true, shell: true });
     let out = "", err = "";
     const t = setTimeout(() => { cp.kill(); reject(new Error("model timed out")); }, 180000);
     cp.stdout.on("data", (d) => (out += d));
@@ -66,7 +66,7 @@ function look(sys, parts) {
     return { type: "image", source: m ? { type: "base64", media_type: m[1], data: m[2] } : { type: "url", url: p.image_url.url } };
   });
   return new Promise((resolve, reject) => {
-    const cp = spawn("claude", ["-p", "--model", MODEL, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--tools", "\"\"", "--system-prompt", "\"" + sys.replace(/["\n]/g, " ") + "\""], { windowsHide: true, shell: true, cwd: process.env.TEMP });
+    const cp = spawn("claude", ["-p", "--model", MODEL, ...(process.env.BRIDGE_EFFORT ? ["--effort", process.env.BRIDGE_EFFORT] : []), "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--tools", "\"\"", "--system-prompt", "\"" + sys.replace(/["\n]/g, " ") + "\""], { windowsHide: true, shell: true, cwd: process.env.TEMP });
     let out = "", err = "";
     const t = setTimeout(() => { cp.kill(); reject(new Error("model timed out")); }, 120000);
     cp.stdout.on("data", (d) => (out += d)); cp.stderr.on("data", (d) => (err += d));
