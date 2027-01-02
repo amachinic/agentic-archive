@@ -47,6 +47,6 @@ All of this was settled on practice requests. The final requests were drawn befo
 - Two more practice rounds after that. Against once: 88%, then 79% (69 to 90). Against retry, which by then had seven and then nine calls: 56% (35 to 77), then 60% (35 to 83). Changes between them: two curators plan apart and the better plan is taken; the pictures lead and the idea follows; shorter labels; a fault where a corrected label could land on the wrong picture. Tuning stopped there.
 - attribution did no better than asking once in four practice rounds (right minus wrong, per picture: -0.13, -0.04, -0.25, -0.17).
 
-**The answer key for makers** was looked at, picture by picture, before either side answered. Nineteen were left out because what is filed names the sitter, the subject or a quoted author, or a private person, and replaced from a second draw. One practice picture showed why: it is filed under Georgia O'Keeffe, who is the sitter.
+**The answer key for makers** was looked at, picture by picture, before either side answered. Fifteen were left out because what is filed names the sitter, the subject or a quoted author, or a private person, and replaced from a second draw. One practice picture showed why: it is filed under Georgia O'Keeffe, who is the sitter.
 
 The final run comes after this line.
